@@ -14,6 +14,7 @@ interface Contadores {
 
 const LINKS = [
   { href: '/', label: 'Dashboard', icon: IconDashboard },
+  { href: '/reportes', label: 'Reporte semanal', icon: IconReporte },
   { href: '/ventas', label: 'Ventas', icon: IconVentas, contador: 'ventasEnCurso' as const },
   { href: '/caja', label: 'Caja', icon: IconCaja },
   { href: '/cocina', label: 'Pantalla de cocina', icon: IconCocina },
@@ -172,6 +173,9 @@ function Svg({ className, children }: IconProps & { children: React.ReactNode })
 
 function IconDashboard(p: IconProps) {
   return <Svg {...p}><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></Svg>
+}
+function IconReporte(p: IconProps) {
+  return <Svg {...p}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></Svg>
 }
 function IconVentas(p: IconProps) {
   return <Svg {...p}><path d="M3 7h18l-1.5 12.5a2 2 0 0 1-2 1.5H6.5a2 2 0 0 1-2-1.5L3 7Z" /><path d="M8 7V5a4 4 0 0 1 8 0v2" /></Svg>
