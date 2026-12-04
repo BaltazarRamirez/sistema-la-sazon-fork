@@ -6,6 +6,8 @@ import { datosCaja } from '@/lib/datos/ventas'
 import { listarProduccion } from '@/lib/datos/stock'
 import { leerTicket, resolverTicket } from '@/lib/ticket-caja'
 import { clienteCajaPorId } from '@/app/actions/ventas'
+import { cajaAbierta } from '@/lib/datos/caja'
+import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +25,7 @@ export default async function NuevaVentaPage({
     listarAgregados('pizzita', false),
     itemsPromos(),
   ])
+  const caja = await cajaAbierta()
 
   const alcance: Record<string, Partial<Record<string, number | null>>> = {}
   for (const f of produccion) {
@@ -43,6 +46,12 @@ export default async function NuevaVentaPage({
         <h1 className="h1">Nueva venta</h1>
         <p className="sub mt-1">En hamburguesas, pizzas y promos podés armar: sacar lo que lleva, agregar y decidir si se cobra.</p>
       </div>
+      {!caja && (
+        <div className="card px-5 py-3 bg-[var(--warn-bg)] border-[var(--warn)]/30 text-sm">
+          <b className="text-[var(--warn)]">No hay caja abierta.</b> Las ventas se registran igual, pero abrila para poder cerrar el turno con el arqueo.{' '}
+          <Link href="/caja" className="link">Abrir caja</Link>
+        </div>
+      )}
       <PuntoDeVenta
         productos={productos}
         alcance={alcance}

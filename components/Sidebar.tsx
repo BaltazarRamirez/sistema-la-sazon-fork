@@ -15,6 +15,7 @@ interface Contadores {
 const LINKS = [
   { href: '/', label: 'Dashboard', icon: IconDashboard },
   { href: '/ventas', label: 'Ventas', icon: IconVentas, contador: 'ventasEnCurso' as const },
+  { href: '/caja', label: 'Caja', icon: IconCaja },
   { href: '/stock', label: 'Stock', icon: IconStock, contador: 'stockBajo' as const, alerta: true },
   { href: '/compras', label: 'Compras', icon: IconCompras, contador: 'comprasSinPagar' as const },
   { href: '/proveedores', label: 'Proveedores', icon: IconProveedores },
@@ -173,6 +174,9 @@ function IconDashboard(p: IconProps) {
 }
 function IconVentas(p: IconProps) {
   return <Svg {...p}><path d="M3 7h18l-1.5 12.5a2 2 0 0 1-2 1.5H6.5a2 2 0 0 1-2-1.5L3 7Z" /><path d="M8 7V5a4 4 0 0 1 8 0v2" /></Svg>
+}
+function IconCaja(p: IconProps) {
+  return <Svg {...p}><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 9.5v5M18 9.5v5" /></Svg>
 }
 function IconStock(p: IconProps) {
   return <Svg {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="M3 8l9 5 9-5" /><path d="M12 13v8" /></Svg>
