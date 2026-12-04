@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 
 function qrUrl(data: string) {
@@ -49,7 +50,7 @@ export default function CartaQrAdmin({
           <p className="label">Carta general (WhatsApp / take away)</p>
           {!whatsappConfigurado && (
             <p className="text-xs text-[var(--danger)] mb-2">
-              Falta configurar el WhatsApp del local (variable WHATSAPP_LOCAL). Mientras tanto la carta general sólo muestra el menú.
+              Falta cargar el WhatsApp del local en <Link href="/configuracion" className="link">Configuración</Link>. Mientras tanto la carta general sólo muestra el menú.
             </p>
           )}
           <div className="flex flex-wrap gap-2 items-center mt-1">

@@ -5,6 +5,8 @@ import { itemsPromos, listarAgregados, listarProductosMenu } from '@/lib/datos/m
 import { recetasCaja } from '@/lib/datos/recetas'
 import { historialMesaCarta } from '@/lib/datos/ventas'
 import { mesaValida } from '@/lib/mesa'
+import { getConfigLocal, whatsappLocal } from '@/lib/datos/config-local'
+import { estadoCarta, textoHorarios } from '@/lib/horario'
 import CartaPedido from '@/components/CartaPedido'
 import CartaHistorialMesa from '@/components/CartaHistorialMesa'
 
@@ -22,11 +24,16 @@ export default async function CartaPage({
   searchParams: Promise<{ mesa?: string; t?: string }>
 }) {
   const { mesa: mesaRaw, t } = await searchParams
+  const cfg = await getConfigLocal()
+  const estado = estadoCarta(cfg)
   // La mesa sólo vale con el código del QR; si alguien escribe ?mesa=5 a mano, entra a la carta general.
-  const mesa = mesaValida(mesaRaw, t)
+  const mesa = mesaValida(mesaRaw, t, cfg.mesas)
   const qrInvalido = mesaRaw != null && mesa == null
   const tokenQr = mesa != null ? String(t) : null
-  const whatsappConfigurado = Boolean(process.env.WHATSAPP_LOCAL?.replace(/\D/g, ''))
+  const whatsappConfigurado = Boolean(whatsappLocal(cfg))
+  const palabras = cfg.nombre.trim().split(/\s+/)
+  const nombreInicio = palabras.length > 1 ? palabras.slice(0, -1).join(' ') + ' ' : ''
+  const nombreFin = palabras[palabras.length - 1]
 
   const [todos, recetasInternas, agregadosHamburguesa, agregadosPizzita, ventasHoy, promos] = await Promise.all([
     listarProductosMenu(),
@@ -73,14 +80,14 @@ export default async function CartaPage({
       <header className="relative pt-10 pb-6 px-5 text-center anim-fade-up">
         <Image
           src="/logo-la-sazon.png"
-          alt="La Sazón"
+          alt={cfg.nombre}
           width={112}
           height={112}
           priority
           className="mx-auto rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.35)]"
         />
         <h1 className="font-display text-[clamp(2.4rem,8vw,3.4rem)] font-extrabold tracking-tight mt-5 leading-none">
-          La <span className="text-[var(--gold)]">Sazón</span>
+          {nombreInicio}<span className="text-[var(--gold)]">{nombreFin}</span>
         </h1>
         <p className="mt-3 text-[var(--ink-soft)] text-[15px] max-w-sm mx-auto">
           {mesa
@@ -90,6 +97,11 @@ export default async function CartaPage({
         {mesa != null && (
           <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--gold)]/30 bg-[var(--gold)]/10 px-4 py-1.5 text-sm font-semibold text-[var(--gold)]">
             Mesa {mesa}
+          </p>
+        )}
+        {!estado.abierta && (
+          <p className="mt-4 mx-auto max-w-sm rounded-xl border border-[var(--warn)]/40 bg-[var(--warn)]/10 px-4 py-2.5 text-sm text-[var(--warn)]">
+            {estado.mensaje} Podés mirar la carta igual.
           </p>
         )}
         {qrInvalido && (
@@ -112,13 +124,21 @@ export default async function CartaPage({
         agregadosHamburguesa={agregadosHamburguesa}
         agregadosPizzita={agregadosPizzita}
         totalMesa={historialMesa.reduce((a, v) => a + Number(v.total), 0)}
+        cerrada={estado.abierta ? null : estado.mensaje}
       />
 
       <footer className="relative text-center px-5 pb-10 text-[11px] text-[var(--ink-mute)] space-y-4">
         <a href="https://vireondev.com" target="_blank" rel="noopener noreferrer" className="inline-flex justify-center opacity-70 hover:opacity-100">
           <Image src="/vireon-logo.svg" alt="Vireon" width={180} height={24} className="h-6 w-auto" />
         </a>
-        <p>Precios sujetos a cambio · Fotos provisionales · La Sazón</p>
+        {cfg.carta_modo === 'horario' && Object.keys(cfg.horarios).length > 0 && (
+          <div className="space-y-0.5">
+            <p className="uppercase tracking-wide text-[10px]">Horarios</p>
+            {textoHorarios(cfg.horarios).map(l => <p key={l}>{l}</p>)}
+          </div>
+        )}
+        {cfg.direccion && <p>{cfg.direccion}</p>}
+        <p>Precios sujetos a cambio · Fotos provisionales · {cfg.nombre}</p>
       </footer>
     </div>
   )

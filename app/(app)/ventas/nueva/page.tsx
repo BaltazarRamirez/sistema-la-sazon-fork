@@ -7,6 +7,7 @@ import { listarProduccion } from '@/lib/datos/stock'
 import { leerTicket, resolverTicket } from '@/lib/ticket-caja'
 import { clienteCajaPorId } from '@/app/actions/ventas'
 import { cajaAbierta } from '@/lib/datos/caja'
+import { getConfigLocal } from '@/lib/datos/config-local'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -25,7 +26,7 @@ export default async function NuevaVentaPage({
     listarAgregados('pizzita', false),
     itemsPromos(),
   ])
-  const caja = await cajaAbierta()
+  const [caja, cfg] = await Promise.all([cajaAbierta(), getConfigLocal()])
 
   const alcance: Record<string, Partial<Record<string, number | null>>> = {}
   for (const f of produccion) {
@@ -67,6 +68,7 @@ export default async function NuevaVentaPage({
         reemplazar={reemplazar}
         errorInicial={sp.error}
         clienteInicial={clienteInicial}
+        mesas={cfg.mesas}
       />
       <script dangerouslySetInnerHTML={{ __html: `
 (function () {

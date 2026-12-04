@@ -5,6 +5,7 @@ import CartaQrAdmin from '@/components/CartaQrAdmin'
 import { MensajeError } from '@/components/ui'
 import { itemsPromos, listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
 import { origenPublico, urlsMesas } from '@/lib/mesa'
+import { getConfigLocal, whatsappLocal } from '@/lib/datos/config-local'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,7 @@ export default async function MenuPage({
   searchParams: Promise<{ vista?: string; nuevo?: string; editar?: string; aviso?: string; error?: string }>
 }) {
   const sp = await searchParams
+  const cfgLocal = await getConfigLocal()
   const { vista } = sp
   const seccion: Seccion = SECCIONES.some(s => s.id === vista) ? (vista as Seccion) : 'productos'
 
@@ -100,7 +102,7 @@ export default async function MenuPage({
         />
       )}
 
-      {seccion === 'carta' && <CartaQrAdmin origin={await origenPublico()} mesasQr={urlsMesas()} whatsappConfigurado={Boolean(process.env.WHATSAPP_LOCAL?.replace(/\D/g, ''))} />}
+      {seccion === 'carta' && <CartaQrAdmin origin={await origenPublico()} mesasQr={urlsMesas(cfgLocal.mesas)} whatsappConfigurado={Boolean(whatsappLocal(cfgLocal))} />}
     </div>
   )
 }

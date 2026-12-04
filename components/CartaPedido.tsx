@@ -61,6 +61,7 @@ export default function CartaPedido({
   agregadosHamburguesa,
   agregadosPizzita,
   totalMesa = 0,
+  cerrada = null,
 }: {
   productos: ProductoMenu[]
   categorias: string[]
@@ -76,6 +77,8 @@ export default function CartaPedido({
   agregadosPizzita?: AgregadoDef[]
   /** Lo que la mesa ya pidió antes (para mostrar la cuenta acumulada). */
   totalMesa?: number
+  /** Fuera de horario o pausada: mensaje para el cliente; null si toma pedidos. */
+  cerrada?: string | null
 }) {
   const modo = mesa != null ? 'mesa' : 'whatsapp'
   const [carrito, setCarrito] = useState<Linea[]>([])
@@ -729,6 +732,7 @@ export default function CartaPedido({
                 onChange={e => setNotas(e.target.value)}
               />
 
+              {cerrada && <p className="text-[var(--warn)] text-sm font-medium">{cerrada}</p>}
               {modo === 'whatsapp' && !whatsappConfigurado && (
                 <p className="text-[var(--ink-soft)] text-xs">Por ahora los pedidos por WhatsApp no están disponibles. Pedí desde tu mesa o en el mostrador.</p>
               )}
@@ -759,7 +763,7 @@ export default function CartaPedido({
                 </button>
                 <button
                   type="button"
-                  disabled={pending || carrito.length === 0 || (modo === 'whatsapp' && !whatsappConfigurado)}
+                  disabled={pending || carrito.length === 0 || !!cerrada || (modo === 'whatsapp' && !whatsappConfigurado)}
                   onClick={enviar}
                   className="btn btn-ember flex-1"
                 >

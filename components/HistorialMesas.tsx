@@ -10,9 +10,7 @@ function qrUrl(data: string) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data=${encodeURIComponent(data)}`
 }
 
-const TOTAL_MESAS = 12
-
-export default function HistorialMesas({ mesas, urls }: { mesas: ResumenMesa[]; urls: Record<number, string> }) {
+export default function HistorialMesas({ mesas, total, urls }: { mesas: ResumenMesa[]; total: number; urls: Record<number, string> }) {
   const porNumero = useMemo(() => new Map(mesas.map(m => [m.mesa, m])), [mesas])
   const conDatos = mesas.filter(m => m.pedidos.length > 0)
   const primeraConDatos = conDatos[0]?.mesa ?? null
@@ -26,7 +24,7 @@ export default function HistorialMesas({ mesas, urls }: { mesas: ResumenMesa[]; 
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">
-        {Array.from({ length: TOTAL_MESAS }, (_, i) => i + 1).map(n => {
+        {Array.from({ length: total }, (_, i) => i + 1).map(n => {
           const m = porNumero.get(n)
           const activa = abierta === n
           const ocupada = !!m && m.pedidos.length > 0

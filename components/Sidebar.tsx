@@ -24,6 +24,7 @@ const LINKS = [
   { href: '/menu', label: 'Menú y recetas', icon: IconMenu },
   { href: '/clientes', label: 'Clientes', icon: IconClientes },
   { href: '/fidelizacion', label: 'Fidelización', icon: IconCupon },
+  { href: '/configuracion', label: 'Configuración', icon: IconConfig },
 ]
 
 function estaActivo(pathname: string, href: string) {
@@ -203,6 +204,9 @@ function IconClientes(p: IconProps) {
 }
 function IconCupon(p: IconProps) {
   return <Svg {...p}><path d="M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6Z" /><path d="M10 5v2M10 11v2M10 17v2" /></Svg>
+}
+function IconConfig(p: IconProps) {
+  return <Svg {...p}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></Svg>
 }
 function IconSalir(p: IconProps) {
   return <Svg {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></Svg>

@@ -8,7 +8,7 @@ import { mensajeError, q, tx } from '@/lib/db'
 import { CANALES, ESTADOS_VENTA, MEDIOS_PAGO, MODALIDADES, TAMANOS, precioDe, type Tamano } from '@/lib/catalogo'
 import { ErrorLinea, insertarLineas, resolverLineas, type LineaResuelta, type ModEntrada } from '@/lib/lineas-pedido'
 import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
-import { MESAS } from '@/lib/mesa'
+import { getConfigLocal } from '@/lib/datos/config-local'
 
 export interface ItemVenta {
   producto_id: string
@@ -77,7 +77,7 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
   const telefono = telRaw ? normalizarTelefono(telRaw) ?? '' : ''
   if (d.cupon_id && !telefono) return { error: 'Para usar un cupón tiene que haber un cliente cargado.' }
   if (d.modalidad === 'delivery' && !d.direccion_entrega?.trim()) return { error: 'Falta la dirección de entrega.' }
-  if (d.modalidad === 'salon' && !(d.mesa && d.mesa >= 1 && d.mesa <= MESAS)) return { error: 'Elegí la mesa.' }
+  if (d.modalidad === 'salon' && !(d.mesa && d.mesa >= 1 && d.mesa <= (await getConfigLocal()).mesas)) return { error: 'Elegí la mesa.' }
 
   try {
     return await tx(async c => {

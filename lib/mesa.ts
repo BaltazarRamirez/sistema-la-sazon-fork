@@ -2,8 +2,8 @@ import 'server-only'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { headers } from 'next/headers'
 
-/** Mesas del salón (la columna pedidos.mesa admite de 1 a 12). */
-export const MESAS = 12
+/** Tope absoluto de mesas (check de pedidos.mesa). La cantidad real se configura en el panel. */
+export const MAX_MESAS = 60
 
 function secreto(): string {
   const s = process.env.SESSION_SECRET
@@ -21,9 +21,9 @@ export function tokenMesa(mesa: number): string {
 }
 
 /** Devuelve el número de mesa si el par mesa + código es válido; si no, null. */
-export function mesaValida(mesaRaw: unknown, token: unknown): number | null {
+export function mesaValida(mesaRaw: unknown, token: unknown, mesas: number): number | null {
   const m = typeof mesaRaw === 'number' ? mesaRaw : Number(String(mesaRaw ?? '').trim())
-  if (!Number.isInteger(m) || m < 1 || m > MESAS) return null
+  if (!Number.isInteger(m) || m < 1 || m > Math.min(mesas, MAX_MESAS)) return null
   if (typeof token !== 'string' || !token) return null
   const esperado = Buffer.from(tokenMesa(m))
   const recibido = Buffer.from(token.trim())
@@ -31,8 +31,8 @@ export function mesaValida(mesaRaw: unknown, token: unknown): number | null {
   return m
 }
 
-export function urlsMesas(): { mesa: number; t: string }[] {
-  return Array.from({ length: MESAS }, (_, i) => ({ mesa: i + 1, t: tokenMesa(i + 1) }))
+export function urlsMesas(mesas: number): { mesa: number; t: string }[] {
+  return Array.from({ length: Math.min(mesas, MAX_MESAS) }, (_, i) => ({ mesa: i + 1, t: tokenMesa(i + 1) }))
 }
 
 /** URL pública del sitio: APP_URL si está configurada, si no la del pedido actual. */

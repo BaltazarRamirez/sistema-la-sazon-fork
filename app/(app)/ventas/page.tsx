@@ -9,6 +9,7 @@ import HistorialMesas from '@/components/HistorialMesas'
 import PeriodoSelector from '@/components/PeriodoSelector'
 import { listarVentas, resumenMesas, resumenVentas } from '@/lib/datos/ventas'
 import { origenPublico, urlsMesas } from '@/lib/mesa'
+import { getConfigLocal } from '@/lib/datos/config-local'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,6 +29,7 @@ export default async function VentasPage({
     ? sp.vista
     : 'lista'
   const cola = vista === 'cola'
+  const totalMesas = (await getConfigLocal()).mesas
   const mesasVista = vista === 'mesas'
 
   const filtradas = await listarVentas({
@@ -100,8 +102,8 @@ export default async function VentasPage({
 
       {mesasVista && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Resumen label="Mesas del salón" valor="12" />
-          <Resumen label="Con pedidos" valor={String(mesas.length)} detalle={`${12 - mesas.length} libres`} />
+          <Resumen label="Mesas del salón" valor={String(totalMesas)} />
+          <Resumen label="Con pedidos" valor={String(mesas.length)} detalle={`${Math.max(0, totalMesas - mesas.length)} libres`} />
           <Resumen label="Total a cobrar" valor={pesos(mesas.reduce((a, m) => a + m.total, 0))} />
           <Resumen label="Pedidos abiertos" valor={String(mesas.reduce((a, m) => a + m.abiertos, 0))} />
         </div>
@@ -112,7 +114,8 @@ export default async function VentasPage({
       ) : mesasVista ? (
         <HistorialMesas
           mesas={mesas}
-          urls={Object.fromEntries(urlsMesas().map(m => [m.mesa, `${origen}/carta?mesa=${m.mesa}&t=${m.t}`]))}
+          total={totalMesas}
+          urls={Object.fromEntries(urlsMesas(totalMesas).map(m => [m.mesa, `${origen}/carta?mesa=${m.mesa}&t=${m.t}`]))}
         />
       ) : (
         <ListaVentas

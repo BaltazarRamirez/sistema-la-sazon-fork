@@ -6,6 +6,8 @@ import { ErrorLinea, insertarLineas, resolverLineas } from '@/lib/lineas-pedido'
 import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
 import { mensajeError, tx } from '@/lib/db'
 import { mesaValida } from '@/lib/mesa'
+import { getConfigLocal, whatsappLocal } from '@/lib/datos/config-local'
+import { estadoCarta } from '@/lib/horario'
 
 const MAX_LINEAS = 40
 // Límites para que nadie llene la cola (y el stock) de pedidos falsos desde la carta pública.
@@ -51,14 +53,17 @@ export async function crearPedidoCarta(d: {
 }): Promise<ResultadoPedidoCarta> {
   if (!Array.isArray(d.items) || !d.items.length) return { error: 'Agregá al menos un producto.' }
   if (d.items.length > MAX_LINEAS) return { error: 'El pedido tiene demasiados productos.' }
+  const cfg = await getConfigLocal()
+  const abierta = estadoCarta(cfg)
+  if (!abierta.abierta) return { error: abierta.mensaje ?? 'Ahora no estamos tomando pedidos online.' }
   const esMesa = d.modo === 'mesa'
-  const mesaOk = esMesa ? mesaValida(d.mesa, d.token) : null
+  const mesaOk = esMesa ? mesaValida(d.mesa, d.token, cfg.mesas) : null
   if (esMesa) {
     if (mesaOk == null) return { error: 'Mesa inválida. Escaneá el QR de tu mesa.' }
   } else if (d.modo !== 'whatsapp') {
     return { error: 'Pedido inválido.' }
   }
-  const waLocal = (process.env.WHATSAPP_LOCAL ?? '').replace(/\D/g, '')
+  const waLocal = whatsappLocal(cfg)
   if (!esMesa && !waLocal) return { error: 'Por ahora no tomamos pedidos por WhatsApp desde la carta.' }
   if (!esMesa && !telefonoValido(d.telefono)) return { error: 'Necesitamos tu WhatsApp con código de área (ej. 381 512 3456).' }
   const telefono = normalizarTelefono(d.telefono) ?? ''

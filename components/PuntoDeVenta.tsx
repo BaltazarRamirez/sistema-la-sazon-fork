@@ -45,6 +45,7 @@ export default function PuntoDeVenta({
   reemplazar,
   errorInicial = null,
   clienteInicial = null,
+  mesas = 12,
 }: {
   productos: ProductoCaja[]
   alcance: Alcance
@@ -60,6 +61,8 @@ export default function PuntoDeVenta({
   reemplazar?: number
   errorInicial?: string | null
   clienteInicial?: ClienteCaja | null
+  /** Cantidad de mesas del salón (configuración del local) */
+  mesas?: number
 }) {
   const categorias = ORDEN_CATEGORIAS.filter(c => productos.some(p => p.categoria === c))
     .concat([...new Set(productos.map(p => p.categoria))].filter(c => !ORDEN_CATEGORIAS.includes(c)))
@@ -265,7 +268,7 @@ export default function PuntoDeVenta({
               <p className="label">Mesa</p>
               <select name="mesa" defaultValue="" className="input input-sm">
                 <option value="">Sin mesa · take away o delivery</option>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map(n => <option key={n} value={n}>Mesa {n}</option>)}
+                {Array.from({ length: mesas }, (_, i) => i + 1).map(n => <option key={n} value={n}>Mesa {n}</option>)}
               </select>
             </div>
             <input name="direccion" placeholder="Dirección, si es delivery" className="input" />
