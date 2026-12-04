@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { precioDe, type Tamano } from '@/lib/catalogo'
 import { q } from '@/lib/db'
+import type { ModEntrada } from '@/lib/lineas-pedido'
 
 const NOMBRE = 'ticket_caja'
 
@@ -67,6 +68,9 @@ export function firmaLinea(l: LineaTicket) {
   return `${l.producto_id}|${l.tamano}|${quita}|${extras}`
 }
 
+/** Lo que se manda a crearVenta: el precio lo recalcula el servidor. */
+type ItemTicket = { producto_id: string; tamano: Tamano; cantidad: number; mods: ModEntrada[] }
+
 type ProductoPrecio = {
   id: string
   categoria: string
@@ -77,7 +81,7 @@ type ProductoPrecio = {
 }
 
 export async function resolverTicket(lineas: LineaTicket[]) {
-  if (lineas.length === 0) return { vista: [] as VistaLinea[], items: [] as { producto_id: string; tamano: Tamano; cantidad: number; extra: number; mods_resumen: string | null }[] }
+  if (lineas.length === 0) return { vista: [] as VistaLinea[], items: [] as ItemTicket[] }
 
   const idsProd = [...new Set(lineas.map(l => l.producto_id))]
   const idsIns = [...new Set(lineas.flatMap(l => [...l.quita, ...l.extras.map(e => e.id)]))]
@@ -99,7 +103,7 @@ export async function resolverTicket(lineas: LineaTicket[]) {
   const porProd = new Map(productos.map(p => [p.id, p]))
   const porIns = new Map(insumos.map(i => [i.id, i.nombre]))
   const vista: VistaLinea[] = []
-  const items: { producto_id: string; tamano: Tamano; cantidad: number; extra: number; mods_resumen: string | null }[] = []
+  const items: ItemTicket[] = []
 
   for (const l of lineas) {
     const p = porProd.get(l.producto_id)
@@ -137,8 +141,10 @@ export async function resolverTicket(lineas: LineaTicket[]) {
       producto_id: p.id,
       tamano: l.tamano,
       cantidad: l.cantidad,
-      extra,
-      mods_resumen: resumen || null,
+      mods: [
+        ...l.quita.map(id => ({ insumo_id: id, accion: 'quitar' as const })),
+        ...l.extras.filter(e => !l.quita.includes(e.id)).map(e => ({ insumo_id: e.id, accion: 'agregar' as const, cobrar: e.cobrar })),
+      ],
     })
   }
 

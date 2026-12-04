@@ -1,7 +1,9 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { TAMANOS, precioDe, type Tamano } from '@/lib/catalogo'
+import { TAMANOS, type Tamano } from '@/lib/catalogo'
+import { ErrorLinea, insertarLineas, resolverLineas } from '@/lib/lineas-pedido'
+import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
 import { mensajeError, tx } from '@/lib/db'
 import { mesaValida } from '@/lib/mesa'
 
@@ -56,8 +58,8 @@ export async function crearPedidoCarta(d: {
   }
   const waLocal = (process.env.WHATSAPP_LOCAL ?? '').replace(/\D/g, '')
   if (!esMesa && !waLocal) return { error: 'Por ahora no tomamos pedidos por WhatsApp desde la carta.' }
-  const telefono = (d.telefono ?? '').replace(/\D/g, '')
-  if (!esMesa && telefono.length < 8) return { error: 'Necesitamos tu WhatsApp para el pedido.' }
+  if (!esMesa && !telefonoValido(d.telefono)) return { error: 'Necesitamos tu WhatsApp con código de área (ej. 381 512 3456).' }
+  const telefono = normalizarTelefono(d.telefono) ?? ''
   for (const it of d.items) {
     if (!UUID.test(it.producto_id) || !TAMANOS.includes(it.tamano) || !Number.isInteger(it.cantidad) || it.cantidad < 1 || it.cantidad > 99) {
       return { error: 'Hay un producto con cantidad o tamaño inválido.' }
@@ -93,7 +95,7 @@ export async function crearPedidoCarta(d: {
           `select count(*) as n from pedidos p join clientes cl on cl.id = p.cliente_id
             where p.origen = 'carta' and p.estado = 'pendiente'
               and p.creado_en > now() - interval '30 minutes'
-              and regexp_replace(cl.telefono, '\\D', '', 'g') = $1`,
+              and cl.telefono = $1`,
           [telefono],
         )
         if (Number(porTel.rows[0].n) >= MAX_PENDIENTES_TELEFONO) {
@@ -102,51 +104,11 @@ export async function crearPedidoCarta(d: {
       }
 
       // 1. Productos y agregados, con precios de la base
-      const ids = [...new Set(d.items.map(i => i.producto_id))]
-      const prods = await c.query(
-        `select id, nombre, categoria, precio_simple, precio_doble, precio_triple
-           from productos where activo and id = any($1::uuid[])`,
-        [ids],
+      const lineas = await resolverLineas(
+        c,
+        d.items.map(i => ({ producto_id: i.producto_id, tamano: i.tamano, cantidad: i.cantidad, mods: i.mods })),
+        { soloActivos: true, cobrarSiempre: true },
       )
-      const porId = new Map(prods.rows.map(p => [p.id as string, p]))
-      const insumoIds = [...new Set(d.items.flatMap(i => (i.mods ?? []).map(m => m.insumo_id)))]
-      const ins = insumoIds.length
-        ? await c.query(
-            `select i.id, i.nombre, a.para, a.precio, a.activo as agregado_activo
-               from insumos i left join agregados a on a.insumo_id = i.id
-              where i.id = any($1::uuid[])`,
-            [insumoIds],
-          )
-        : { rows: [] }
-
-      const lineas: { producto_id: string; nombre: string; tamano: string; cantidad: number; precio: number; detalle: string }[] = []
-      for (const it of d.items) {
-        const p = porId.get(it.producto_id)
-        if (!p) throw new ErrorVisible('Un producto ya no está en la carta. Actualizá la página.')
-        const base = precioDe(p, it.tamano)
-        if (base == null) throw new ErrorVisible(`${p.nombre} no tiene ese tamaño.`)
-        let extra = 0
-        const partes: string[] = []
-        for (const m of it.mods ?? []) {
-          if (m.accion === 'quitar') {
-            const i = ins.rows.find(r => r.id === m.insumo_id)
-            if (i) partes.push(`sin ${String(i.nombre).toLowerCase()}`)
-            continue
-          }
-          const a = ins.rows.find(r => r.id === m.insumo_id && r.para === p.categoria && r.agregado_activo)
-          if (!a) throw new ErrorVisible(`Un agregado de ${p.nombre} ya no está disponible.`)
-          extra += Number(a.precio)
-          partes.push(`+${String(a.nombre).toLowerCase()}`)
-        }
-        lineas.push({
-          producto_id: it.producto_id,
-          nombre: p.nombre,
-          tamano: it.tamano,
-          cantidad: it.cantidad,
-          precio: base + extra,
-          detalle: partes.join(' · '),
-        })
-      }
       const total = lineas.reduce((a, l) => a + l.precio * l.cantidad, 0)
 
       // 2. Cliente (sólo WhatsApp): se crea por su número. Si ya existe, desde la carta
@@ -189,13 +151,7 @@ export async function crearPedidoCarta(d: {
         ],
       )
       const pedidoId: string = ped.rows[0].id
-      for (const l of lineas) {
-        await c.query(
-          `insert into pedido_items (pedido_id, producto_id, tamano, cantidad, precio_unitario, es_regalo)
-           values ($1, $2, $3, $4, $5, false)`,
-          [pedidoId, l.producto_id, l.tamano, l.cantidad, l.precio],
-        )
-      }
+      await insertarLineas(c, pedidoId, lineas)
       // Costo de receta. El stock se descuenta cuando el local lo pasa a cocina,
       // y suma para la fidelización recién cuando se entrega.
       await c.query('select procesar_pedido($1)', [pedidoId])
@@ -222,7 +178,7 @@ export async function crearPedidoCarta(d: {
     revalidatePath('/', 'layout')
     return { ok: true, numero: res.numero, total: res.total, waUrl }
   } catch (err) {
-    if (err instanceof ErrorVisible) return { error: err.message }
+    if (err instanceof ErrorVisible || err instanceof ErrorLinea) return { error: err.message }
     return { error: mensajeError(err, 'No se pudo enviar el pedido. Probá de nuevo.') }
   }
 }

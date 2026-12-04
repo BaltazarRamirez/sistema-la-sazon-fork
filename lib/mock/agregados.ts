@@ -13,6 +13,10 @@ export type AgregadoDef = {
   activo: boolean
   /** Hamburguesa o pizzita. En la caja se filtra por esto. */
   para?: 'hamburguesa' | 'pizzita'
+  /** Cuánto del insumo descuenta del stock cada vez que se agrega (en la unidad del insumo). */
+  cantidad?: number
+  /** Unidad del insumo (fetas, g, unidad...) */
+  unidad?: string
 }
 
 export const GRUPOS_AGREGADO: Record<AgregadoDef['grupo'], string> = {

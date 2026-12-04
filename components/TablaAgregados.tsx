@@ -70,7 +70,10 @@ export default function TablaAgregados({
               <input className="input" name="precio" inputMode="decimal" required defaultValue={editando ? String(editando.precio) : ''} />
             </Campo>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Campo label={`Descuenta del stock${editando?.unidad ? ` (${editando.unidad})` : ''}`} ayuda="Cuánto del insumo lleva cada vez que se agrega">
+              <input className="input" name="cantidad" inputMode="decimal" required defaultValue={editando?.cantidad != null ? String(editando.cantidad) : '1'} />
+            </Campo>
             <Campo label="Capa visual" ayuda="Cómo se dibuja en el despiece">
               <select className="input" name="capa" defaultValue={editando?.capa ?? 'lechuga'}>
                 {CAPAS_PARA_AGREGADO.map(c => (
@@ -105,6 +108,7 @@ export default function TablaAgregados({
                   <tr>
                     <th>Nombre</th>
                     <th className="num">Precio</th>
+                    <th className="num">Descuenta</th>
                     <th>Cobrar por defecto</th>
                     <th>Activo</th>
                     <th></th>
@@ -120,6 +124,7 @@ export default function TablaAgregados({
                         </p>
                       </td>
                       <td className="num tabular font-semibold">{pesos(a.precio)}</td>
+                      <td className="num tabular text-[var(--ink-soft)]">{a.cantidad != null ? `${a.cantidad} ${a.unidad ?? ''}` : '—'}</td>
                       <td>
                         <span className={`chip ${a.cobrar_por_defecto ? 'chip-ember' : 'chip-ok'}`}>
                           {a.cobrar_por_defecto ? 'Se cobra' : 'Gratis'}

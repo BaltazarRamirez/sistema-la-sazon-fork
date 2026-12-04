@@ -100,8 +100,11 @@ export async function listarAgregados(para?: 'hamburguesa' | 'pizzita', incluirI
     cobrar_por_defecto: boolean
     activo: boolean
     para: 'hamburguesa' | 'pizzita'
+    cantidad: number
+    unidad: string
   }>(
-    `select a.id, a.insumo_id, i.nombre, a.precio, a.grupo, a.capa, a.cobrar_por_defecto, a.activo, a.para
+    `select a.id, a.insumo_id, i.nombre, a.precio, a.grupo, a.capa, a.cobrar_por_defecto, a.activo, a.para,
+            a.cantidad, i.unidad
        from agregados a
        join insumos i on i.id = a.insumo_id
       where ($1::text is null or a.para = $1)
@@ -118,5 +121,7 @@ export async function listarAgregados(para?: 'hamburguesa' | 'pizzita', incluirI
     grupo: f.grupo,
     activo: f.activo,
     para: f.para,
+    cantidad: Number(f.cantidad),
+    unidad: f.unidad,
   }))
 }

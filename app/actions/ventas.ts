@@ -6,15 +6,16 @@ import { verifySession } from '@/lib/dal'
 import { firmaLinea, guardarTicket, leerTicket, resolverTicket, type LineaTicket } from '@/lib/ticket-caja'
 import { mensajeError, q, tx } from '@/lib/db'
 import { CANALES, ESTADOS_VENTA, MEDIOS_PAGO, MODALIDADES, TAMANOS, precioDe, type Tamano } from '@/lib/catalogo'
+import { ErrorLinea, insertarLineas, resolverLineas, type LineaResuelta, type ModEntrada } from '@/lib/lineas-pedido'
+import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
+import { MESAS } from '@/lib/mesa'
 
 export interface ItemVenta {
   producto_id: string
   tamano: Tamano
   cantidad: number
-  /** Cargo extra por agregados cobrados (por unidad). */
-  extra?: number
-  /** Texto corto: sin X · +aros */
-  mods_resumen?: string | null
+  /** Lo que se sacó o agregó. El precio de los agregados lo pone el servidor. */
+  mods?: ModEntrada[]
 }
 
 export interface DatosVenta {
@@ -69,10 +70,12 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
       return { error: 'Hay un producto con cantidad o tamaño inválido.' }
     }
   }
-  const telefono = d.cliente?.telefono.trim() ?? ''
+  const telRaw = d.cliente?.telefono.trim() ?? ''
+  if (telRaw && !telefonoValido(telRaw)) return { error: 'El WhatsApp tiene que tener código de área (ej. 381 512 3456).' }
+  const telefono = telRaw ? normalizarTelefono(telRaw) ?? '' : ''
   if (d.cupon_id && !telefono) return { error: 'Para usar un cupón tiene que haber un cliente cargado.' }
   if (d.modalidad === 'delivery' && !d.direccion_entrega?.trim()) return { error: 'Falta la dirección de entrega.' }
-  if (d.modalidad === 'salon' && !(d.mesa && d.mesa >= 1 && d.mesa <= 12)) return { error: 'Elegí la mesa.' }
+  if (d.modalidad === 'salon' && !(d.mesa && d.mesa >= 1 && d.mesa <= MESAS)) return { error: 'Elegí la mesa.' }
 
   try {
     return await tx(async c => {
@@ -91,22 +94,8 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
         clienteId = cli.rows[0].id
       }
 
-      // 2. Precios (siempre los del servidor, nunca los del navegador)
-      const ids = [...new Set(d.items.map(i => i.producto_id))]
-      const prods = await c.query(
-        'select id, nombre, activo, precio_simple, precio_doble, precio_triple from productos where id = any($1::uuid[])',
-        [ids]
-      )
-      const porId = new Map(prods.rows.map(p => [p.id as string, p]))
-      const lineas: { producto_id: string; tamano: string; cantidad: number; precio: number; regalo: boolean }[] = []
-      for (const it of d.items) {
-        const p = porId.get(it.producto_id)
-        if (!p) throw new ErrorVisible('Un producto del pedido ya no existe.')
-        const base = precioDe(p, it.tamano)
-        if (base == null) throw new ErrorVisible(`${p.nombre} no tiene precio para ese tamaño.`)
-        const precio = base + Math.max(0, it.extra ?? 0)
-        lineas.push({ producto_id: it.producto_id, tamano: it.tamano, cantidad: it.cantidad, precio, regalo: false })
-      }
+      // 2. Precios y armado (siempre los del servidor, nunca los del navegador)
+      const lineas: LineaResuelta[] = await resolverLineas(c, d.items, { soloActivos: false, cobrarSiempre: false })
       const subtotalProductos = lineas.reduce((acc, l) => acc + l.precio * l.cantidad, 0)
 
       // 3. Cupón
@@ -126,7 +115,10 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
         if (cupon.tipo === 'producto') {
           const precio = precioDe(cupon, cupon.tamano ?? 'simple')
           if (!cupon.producto_id || precio == null) throw new ErrorVisible('El producto del cupón ya no está en el menú.')
-          lineas.push({ producto_id: cupon.producto_id, tamano: cupon.tamano ?? 'simple', cantidad: 1, precio, regalo: true })
+          lineas.push({
+            producto_id: cupon.producto_id, nombre: 'Premio', categoria: '', tamano: cupon.tamano ?? 'simple',
+            cantidad: 1, precio, regalo: true, mods: [], detalle: '',
+          })
           descuento = precio
         } else if (cupon.tipo === 'porcentaje') {
           descuento = Math.round(subtotalProductos * Number(cupon.valor ?? 0) / 100)
@@ -138,7 +130,7 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
       const total = Math.max(0, subtotal - descuento)
 
       // 4. Venta + ítems
-      const mods = d.items.map(i => i.mods_resumen?.trim()).filter(Boolean).join(' · ')
+      const mods = lineas.filter(l => l.detalle).map(l => `${l.nombre}: ${l.detalle}`).join(' · ')
       const notas = [d.notas?.trim(), mods].filter(Boolean).join(' · ')
       const ped = await c.query(
         `insert into pedidos (cliente_id, canal, modalidad, estado, direccion_entrega, medio_pago, subtotal, descuento, total, cupon_id, notas, mesa)
@@ -148,13 +140,7 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
          d.medio_pago, subtotal, descuento, total, d.cupon_id, notas, d.modalidad === 'salon' ? d.mesa : null]
       )
       const pedidoId: string = ped.rows[0].id
-      for (const l of lineas) {
-        await c.query(
-          `insert into pedido_items (pedido_id, producto_id, tamano, cantidad, precio_unitario, es_regalo)
-           values ($1, $2, $3, $4, $5, $6)`,
-          [pedidoId, l.producto_id, l.tamano, l.cantidad, l.precio, l.regalo]
-        )
-      }
+      await insertarLineas(c, pedidoId, lineas)
       if (d.cupon_id) {
         await c.query(`update cupones set estado = 'usado', usado_en = now(), pedido_uso_id = $2 where id = $1`, [d.cupon_id, pedidoId])
       }
@@ -191,7 +177,7 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
       return { ok: true as const, numero: ped.rows[0].numero as number, total, cuponGanado, alertas: alertas.rows as AlertaStock[] }
     })
   } catch (err) {
-    if (err instanceof ErrorVisible) return { error: err.message }
+    if (err instanceof ErrorVisible || err instanceof ErrorLinea) return { error: err.message }
     return { error: mensajeError(err, 'No se pudo registrar la venta. Probá de nuevo.') }
   } finally {
     revalidatePath('/', 'layout')
@@ -238,7 +224,15 @@ export async function cambiarEstadoVenta(id: string, nuevoEstado: string): Promi
       }
 
       // Devuelve o vuelve a descontar el stock y reevalúa el premio
-      await c.query('select procesar_pedido($1)', [id])
+      const proc = await c.query('select procesar_pedido($1) as cupon_id', [id])
+      if (proc.rows[0].cupon_id) {
+        const g = await c.query(
+          `select cu.codigo, cl.nombre from cupones cu join clientes cl on cl.id = cu.cliente_id where cu.id = $1`,
+          [proc.rows[0].cupon_id]
+        )
+        const quien = g.rows[0]?.nombre?.split(' ')[0] ?? 'El cliente'
+        mensaje = `${quien} completó el ciclo y ganó el cupón ${g.rows[0]?.codigo}. Avisale desde Fidelización.`
+      }
       return mensaje
     })
     revalidatePath('/', 'layout')
@@ -372,6 +366,8 @@ export async function registrarVentaDesdeForm(formData: FormData): Promise<void>
   const nombre = String(formData.get('nombre') || '').trim()
   const direccion = String(formData.get('direccion') || '').trim()
   const notas = String(formData.get('notas') || '').trim()
+  const cuponRaw = String(formData.get('cupon_id') || '')
+  const cuponId = /^[0-9a-f-]{36}$/i.test(cuponRaw) ? cuponRaw : null
 
   const r = await crearVenta({
     cliente: telefono ? { telefono, nombre: nombre || null, direccion: null } : null,
@@ -383,11 +379,12 @@ export async function registrarVentaDesdeForm(formData: FormData): Promise<void>
     notas: notas || null,
     mesa: modalidad === 'salon' ? mesa : null,
     items,
-    cupon_id: null,
+    cupon_id: cuponId,
   })
   if (!r.ok) redirect(volverCaja(cat, `&error=${encodeURIComponent(r.error ?? 'No se pudo registrar la venta.')}`))
   await guardarTicket([])
-  redirect(`/ventas?vista=lista&periodo=hoy&ok=${r.numero}`)
+  const premio = r.cuponGanado ? `&premio=${encodeURIComponent(r.cuponGanado.codigo)}` : ''
+  redirect(`/ventas?vista=lista&periodo=hoy&ok=${r.numero}${premio}`)
 }
 
 class ErrorVisible extends Error {}

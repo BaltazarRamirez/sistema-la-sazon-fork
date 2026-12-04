@@ -1,20 +1,19 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 import Link from 'next/link'
-import { agregarLineaTicket, buscarClientes, cambiarLineaTicket, crearVenta, registrarVentaDesdeForm, vaciarTicket, type ClienteCaja, type ResultadoVenta } from '@/app/actions/ventas'
+import { agregarLineaTicket, cambiarLineaTicket, registrarVentaDesdeForm, vaciarTicket } from '@/app/actions/ventas'
 import type { LineaTicket, VistaLinea } from '@/lib/ticket-caja'
 import {
   CANALES, CATEGORIAS, MEDIOS_PAGO, MODALIDADES, ORDEN_CATEGORIAS, ESTADO_LABEL,
   labelTamano, precioDe, tamanosDe, type Tamano,
 } from '@/lib/catalogo'
-import { cantidad as fmtCantidad, fecha, linkWhatsApp, pesos } from '@/lib/formato'
-import { describirPremio, mensajeCupon } from '@/lib/premios'
-import { Barra, MensajeError } from '@/components/ui'
+import { pesos } from '@/lib/formato'
+import { MensajeError } from '@/components/ui'
 import EditorHamburguesa from '@/components/EditorHamburguesa'
 import EditorPizzita from '@/components/EditorPizzita'
-import { precioMods, resumenMods, type AgregadoDef, type ModLinea } from '@/lib/mock/agregados'
+import ClienteCajaSelector from '@/components/ClienteCajaSelector'
+import type { AgregadoDef, ModLinea } from '@/lib/mock/agregados'
 import type { LineaRecetaMock } from '@/lib/mock/menu'
 
 export interface ProductoCaja {
@@ -25,14 +24,6 @@ export interface ProductoCaja {
   precio_simple: number
   precio_doble: number | null
   precio_triple: number | null
-}
-
-interface Linea {
-  key: string
-  producto_id: string
-  tamano: Tamano
-  cantidad: number
-  mods: ModLinea[]
 }
 
 type Alcance = Record<string, Partial<Record<string, number | null>>>
@@ -64,53 +55,11 @@ export default function PuntoDeVenta({
   reemplazar?: number
   errorInicial?: string | null
 }) {
-  const router = useRouter()
   const categorias = ORDEN_CATEGORIAS.filter(c => productos.some(p => p.categoria === c))
     .concat([...new Set(productos.map(p => p.categoria))].filter(c => !ORDEN_CATEGORIAS.includes(c)))
   const categoria = categoriaInicial && categorias.includes(categoriaInicial) ? categoriaInicial : (categorias[0] ?? 'hamburguesa')
   const [filtro, setFiltro] = useState('')
   const editando = armarInicial
-
-  // cliente
-  const [busqueda, setBusqueda] = useState('')
-  const [resultados, setResultados] = useState<ClienteCaja[]>([])
-  const [buscando, setBuscando] = useState(false)
-  const [cliente, setCliente] = useState<ClienteCaja | null>(null)
-  const [nuevoCliente, setNuevoCliente] = useState<{ telefono: string; nombre: string } | null>(null)
-  const [cuponId, setCuponId] = useState<string | null>(null)
-
-  // datos de la venta
-  const [canal, setCanal] = useState('mostrador')
-  const [modalidad, setModalidad] = useState('take_away')
-  const [mesa, setMesa] = useState<number | null>(null)
-  const [medioPago, setMedioPago] = useState('efectivo')
-  const [estadoManual, setEstadoManual] = useState<string | null>(null)
-  const [direccion, setDireccion] = useState('')
-  const [notas, setNotas] = useState('')
-
-  const [enviando, setEnviando] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [resultado, setResultado] = useState<Extract<ResultadoVenta, { ok: true }> | null>(null)
-
-  const porId = useMemo(() => new Map(productos.map(p => [p.id, p])), [productos])
-  const estadoAuto = modalidad === 'take_away' && canal === 'mostrador' ? 'entregado' : 'en_preparacion'
-  const estado = estadoManual ?? estadoAuto
-
-  // búsqueda de clientes con un pequeño retraso
-  useEffect(() => {
-    const texto = busqueda.trim()
-    if (texto.length < 2) return
-    let vigente = true
-    const t = setTimeout(async () => {
-      setBuscando(true)
-      const r = await buscarClientes(texto)
-      if (vigente) {
-        setResultados(r)
-        setBuscando(false)
-      }
-    }, 250)
-    return () => { vigente = false; clearTimeout(t) }
-  }, [busqueda])
 
   const lineaEdit = reemplazar != null ? lineasTicket[reemplazar] : undefined
   const modsInicial: ModLinea[] | undefined = lineaEdit
@@ -270,16 +219,7 @@ export default function PuntoDeVenta({
 
           <form action={registrarVentaDesdeForm} className="border-t border-[var(--paper-line)] pt-4 space-y-3">
             <input type="hidden" name="cat" value={categoria} />
-            <div>
-              <p className="label">Cliente</p>
-              <div className="grid grid-cols-1 gap-2">
-                <input name="telefono" inputMode="tel" placeholder="WhatsApp (opcional)" className="input input-sm" />
-                <input name="nombre" placeholder="Nombre (opcional)" className="input input-sm" />
-              </div>
-              <p className="text-[11px] text-[var(--ink-soft)] mt-1">
-                Si cargás el WhatsApp, la compra suma a su premio{fidelidad.activo ? ` (cada ${fidelidad.compras_necesarias} compras)` : ''}.
-              </p>
-            </div>
+            <ClienteCajaSelector fidelidad={fidelidad} />
             <div>
               <p className="label">Canal</p>
               <select name="canal" defaultValue="mostrador" className="input input-sm">
@@ -316,7 +256,7 @@ export default function PuntoDeVenta({
             <div className="border-t border-[var(--paper-line)] pt-3 space-y-1 text-sm">
               <p className="flex justify-between text-lg font-bold"><span>Total</span><span className="tabular">{pesos(total)}</span></p>
             </div>
-            <MensajeError error={errorInicial || error} />
+            <MensajeError error={errorInicial} />
             <button type="submit" className="btn btn-ember w-full py-3 text-base" disabled={ticket.length === 0}>
               Registrar venta · {pesos(total)}
             </button>
@@ -361,88 +301,6 @@ export default function PuntoDeVenta({
           totalResto={total - (reemplazar != null && ticket[reemplazar] ? ticket[reemplazar].precio * ticket[reemplazar].cantidad : 0)}
         />
       )}
-    </div>
-  )
-}
-
-function Opciones({ label, valor, opciones, onChange }: { label: string; valor: string; opciones: Record<string, string>; onChange: (v: string) => void }) {
-  return (
-    <div>
-      <p className="label">{label}</p>
-      <div className="flex flex-wrap gap-1.5">
-        {Object.entries(opciones).map(([v, l]) => (
-          <button
-            key={v}
-            onClick={() => onChange(v)}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
-              valor === v ? 'bg-[var(--gold)]/15 text-[var(--gold)] border-[var(--gold)]/50' : 'border-[var(--paper-line)] text-[var(--ink-soft)] hover:text-[var(--gold)]'
-            }`}
-          >
-            {l}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function VentaRegistrada({
-  resultado,
-  plantilla,
-  onNueva,
-}: {
-  resultado: Extract<ResultadoVenta, { ok: true }>
-  plantilla: string | null
-  onNueva: () => void
-}) {
-  const g = resultado.cuponGanado
-  const premio = g ? describirPremio(g) : ''
-  const wa = g
-    ? linkWhatsApp(g.cliente_telefono, mensajeCupon(plantilla, { nombre: g.cliente_nombre, compras: g.compras, premio, codigo: g.codigo, vence_en: g.vence_en }))
-    : null
-
-  return (
-    <div className="max-w-xl mx-auto space-y-4">
-      <div className="card p-6 text-center">
-        <p className="eyebrow">Venta #{resultado.numero} registrada</p>
-        <p className="font-display text-[40px] font-semibold tabular mt-1">{pesos(resultado.total)}</p>
-        <p className="sub">El stock ya se descontó según la receta de cada producto.</p>
-      </div>
-
-      {g && (
-        <div className="card p-5 border-[var(--ok)] bg-[var(--ok-bg)]">
-          <p className="font-display text-[19px] font-semibold text-[var(--ok)]">
-            {g.cliente_nombre?.split(' ')[0] ?? 'El cliente'} ganó su premio por {g.compras} compras
-          </p>
-          <p className="text-sm mt-1">{premio}</p>
-          <p className="text-sm mt-2">
-            Código <b className="tabular tracking-wider">{g.codigo}</b>
-            {g.vence_en ? ` · vale hasta el ${fecha(g.vence_en)}` : ''}
-          </p>
-          {wa && (
-            <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-3">Avisarle por WhatsApp</a>
-          )}
-        </div>
-      )}
-
-      {resultado.alertas.length > 0 && (
-        <div className="card p-5 border-[var(--warn)]/40 bg-[var(--warn-bg)]">
-          <p className="text-sm font-semibold text-[var(--warn)]">Stock bajo el mínimo</p>
-          <ul className="mt-1.5 space-y-0.5 text-sm">
-            {resultado.alertas.map(a => (
-              <li key={a.nombre}>
-                {a.nombre}: quedan {fmtCantidad(a.stock_actual, a.unidad)} (mínimo {fmtCantidad(a.stock_minimo, a.unidad)})
-              </li>
-            ))}
-          </ul>
-          <Link href="/compras?nueva=1" className="link text-sm mt-2 inline-block">Cargar una compra →</Link>
-        </div>
-      )}
-
-      <div className="flex gap-2 justify-center">
-        <button onClick={onNueva} className="btn btn-ember px-6">Nueva venta</button>
-        <Link href="/ventas?vista=lista&periodo=hoy" className="btn">Ver ventas</Link>
-      </div>
     </div>
   )
 }

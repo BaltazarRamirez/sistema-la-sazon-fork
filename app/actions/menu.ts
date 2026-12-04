@@ -80,19 +80,21 @@ export async function guardarAgregado(d: {
   capa: CapaVisual
   cobrar_por_defecto: boolean
   para?: 'hamburguesa' | 'pizzita'
+  cantidad: number
 }): Promise<Resultado> {
   await verifySession()
   if (!d.nombre.trim()) return { error: 'Falta el nombre.' }
   if (!(d.precio >= 0)) return { error: 'Revisá el precio.' }
+  if (!(d.cantidad > 0)) return { error: 'La cantidad que descuenta del stock tiene que ser mayor a 0.' }
   if (!['aderezo', 'topping', 'extra'].includes(d.grupo)) return { error: 'Grupo inválido.' }
   const para = d.para === 'pizzita' ? 'pizzita' : 'hamburguesa'
   try {
     if (d.id) {
       await q(
         `update agregados
-            set precio = $2, grupo = $3, capa = $4, cobrar_por_defecto = $5, para = $6
+            set precio = $2, grupo = $3, capa = $4, cobrar_por_defecto = $5, para = $6, cantidad = $7
           where id = $1`,
-        [d.id, d.precio, d.grupo, d.capa, d.cobrar_por_defecto, para],
+        [d.id, d.precio, d.grupo, d.capa, d.cobrar_por_defecto, para, d.cantidad],
       )
       const ins = await q1<{ insumo_id: string }>('select insumo_id from agregados where id = $1', [d.id])
       if (ins) await q('update insumos set nombre = $2 where id = $1', [ins.insumo_id, d.nombre.trim()])
@@ -112,13 +114,13 @@ export async function guardarAgregado(d: {
         insumoId = nuevo.rows[0].id
       }
       const row = await c.query(
-        `insert into agregados (insumo_id, para, precio, grupo, capa, cobrar_por_defecto)
-         values ($1, $2, $3, $4, $5, $6)
+        `insert into agregados (insumo_id, para, precio, grupo, capa, cobrar_por_defecto, cantidad)
+         values ($1, $2, $3, $4, $5, $6, $7)
          on conflict (insumo_id, para) do update
            set precio = excluded.precio, grupo = excluded.grupo, capa = excluded.capa,
-               cobrar_por_defecto = excluded.cobrar_por_defecto, activo = true
+               cobrar_por_defecto = excluded.cobrar_por_defecto, cantidad = excluded.cantidad, activo = true
          returning id`,
-        [insumoId, para, d.precio, d.grupo, d.capa, d.cobrar_por_defecto],
+        [insumoId, para, d.precio, d.grupo, d.capa, d.cobrar_por_defecto, d.cantidad],
       )
       return row.rows[0].id as string
     })
@@ -305,6 +307,7 @@ export async function guardarAgregadoDesdeForm(formData: FormData): Promise<void
     capa,
     para,
     cobrar_por_defecto: formData.get('cobrar') === '1',
+    cantidad: numCampo(formData, 'cantidad') ?? Number.NaN,
   })
   if (r.error) {
     const destino = id ? `/menu?vista=agregados&editar=${id}` : '/menu?vista=agregados&nuevo=1'

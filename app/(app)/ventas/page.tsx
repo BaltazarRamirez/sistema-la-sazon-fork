@@ -1,5 +1,7 @@
 import Link from 'next/link'
-import { pesos } from '@/lib/formato'
+import { fecha, linkWhatsApp, pesos } from '@/lib/formato'
+import { q1 } from '@/lib/db'
+import { describirPremio, mensajeCupon } from '@/lib/premios'
 import { PERIODOS, parsePeriodo } from '@/lib/periodo'
 import ListaVentas from '@/components/ListaVentas'
 import ColaVentas from '@/components/ColaVentas'
@@ -14,7 +16,7 @@ const POR_PAGINA = 25
 export default async function VentasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string; estado?: string; q?: string; pagina?: string; vista?: string; ok?: string }>
+  searchParams: Promise<{ periodo?: string; estado?: string; q?: string; pagina?: string; vista?: string; ok?: string; premio?: string }>
 }) {
   const sp = await searchParams
   const periodo = parsePeriodo(sp.periodo, 'hoy')
@@ -65,6 +67,7 @@ export default async function VentasPage({
           Venta #{sp.ok} registrada.
         </div>
       )}
+      {sp.premio && <PremioGanado codigo={sp.premio} />}
 
       <div className="flex gap-1 bg-[var(--paper-card)] border border-[var(--paper-line)] rounded-xl p-1 w-fit max-w-full overflow-x-auto">
         {([
@@ -124,6 +127,46 @@ function Resumen({ label, valor, detalle }: { label: string; valor: string; deta
       <p className="eyebrow">{label}</p>
       <p className="font-display text-[22px] font-semibold tabular mt-0.5">{valor}</p>
       {detalle && <p className="text-[11px] text-[var(--ink-soft)]">{detalle}</p>}
+    </div>
+  )
+}
+
+/** Aviso cuando la venta que se acaba de registrar completó el ciclo y generó un cupón. */
+async function PremioGanado({ codigo }: { codigo: string }) {
+  const g = await q1<{
+    codigo: string; tipo: string; valor: number | null; tamano: string | null; vence_en: string | null
+    producto_nombre: string | null; producto_categoria: string | null
+    cliente_nombre: string | null; cliente_telefono: string; compras: number; mensaje: string | null
+  }>(
+    `select cu.codigo, cu.tipo, cu.valor, cu.tamano, cu.vence_en,
+            p.nombre as producto_nombre, p.categoria as producto_categoria,
+            cl.nombre as cliente_nombre, cl.telefono as cliente_telefono,
+            f.compras_necesarias as compras, f.mensaje
+       from cupones cu
+       join clientes cl on cl.id = cu.cliente_id
+       left join productos p on p.id = cu.producto_id
+       cross join fidelidad_config f
+      where cu.codigo = $1`,
+    [codigo],
+  )
+  if (!g) return null
+  const premio = describirPremio(g)
+  const wa = linkWhatsApp(
+    g.cliente_telefono,
+    mensajeCupon(g.mensaje, { nombre: g.cliente_nombre, compras: g.compras, premio, codigo: g.codigo, vence_en: g.vence_en }),
+  )
+  return (
+    <div className="card p-4 border-[var(--ok)] bg-[var(--ok-bg)] flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p className="font-semibold text-[var(--ok)]">
+          {g.cliente_nombre?.split(' ')[0] ?? 'El cliente'} ganó su premio por {g.compras} compras
+        </p>
+        <p className="text-sm mt-0.5">
+          {premio} · código <b className="tabular tracking-wider">{g.codigo}</b>
+          {g.vence_en ? ` · vale hasta el ${fecha(g.vence_en)}` : ''}
+        </p>
+      </div>
+      {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">Avisarle por WhatsApp</a>}
     </div>
   )
 }
