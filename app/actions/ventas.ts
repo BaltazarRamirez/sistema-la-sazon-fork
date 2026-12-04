@@ -432,3 +432,46 @@ export async function registrarVentaDesdeForm(formData: FormData): Promise<void>
 }
 
 class ErrorVisible extends Error {}
+
+/**
+ * Corrige datos de una venta ya cargada que no cambian lo que se vendió:
+ * medio de pago (lo más común: "era transferencia, no efectivo"), canal, dirección y notas.
+ * Para cambiar productos: cancelar la venta y cargarla de nuevo.
+ * El cajero sólo corrige ventas del turno (caja abierta o de hoy); el dueño, cualquiera.
+ */
+export async function corregirVenta(id: string, d: {
+  medio_pago: string
+  canal: string
+  direccion_entrega: string | null
+  notas: string | null
+}): Promise<{ ok?: true; error?: string; aviso?: string }> {
+  const { rol } = await requireRol('dueno', 'cajero')
+  if (!(d.medio_pago in MEDIOS_PAGO)) return { error: 'Medio de pago inválido.' }
+  if (!(d.canal in CANALES)) return { error: 'Canal inválido.' }
+  try {
+    const aviso = await tx(async c => {
+      const r = await c.query(
+        `select p.creado_en, p.modalidad,
+                (p.creado_en >= coalesce((select abierta_en from cajas where cerrada_en is null), now() + interval '1 day')
+                  or (p.creado_en at time zone 'America/Argentina/Buenos_Aires')::date = (now() at time zone 'America/Argentina/Buenos_Aires')::date) as del_turno,
+                exists (select 1 from cajas cj where cj.cerrada_en is not null and p.creado_en >= cj.abierta_en and p.creado_en < cj.cerrada_en) as en_caja_cerrada
+           from pedidos p where p.id = $1 for update`,
+        [id],
+      )
+      const v = r.rows[0]
+      if (!v) throw new ErrorVisible('La venta no existe.')
+      if (rol !== 'dueno' && !v.del_turno) throw new ErrorVisible('Sólo el dueño puede corregir ventas de otros días.')
+      if (v.modalidad === 'delivery' && !d.direccion_entrega?.trim()) throw new ErrorVisible('Un delivery necesita la dirección.')
+      await c.query(
+        `update pedidos set medio_pago = $2, canal = $3, direccion_entrega = nullif($4, ''), notas = nullif($5, '') where id = $1`,
+        [id, d.medio_pago, d.canal, d.direccion_entrega?.trim().slice(0, 200) ?? '', d.notas?.trim().slice(0, 500) ?? ''],
+      )
+      return v.en_caja_cerrada ? 'Ojo: esta venta es de una caja ya cerrada; el cierre guardado no cambia.' : undefined
+    })
+    revalidatePath('/', 'layout')
+    return { ok: true, aviso }
+  } catch (e) {
+    if (e instanceof ErrorVisible) return { error: e.message }
+    return { error: mensajeError(e) }
+  }
+}

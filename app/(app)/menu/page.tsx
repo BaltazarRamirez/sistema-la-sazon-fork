@@ -70,6 +70,9 @@ export default async function MenuPage({
       {sp.aviso === 'producto' && (
         <div className="card px-4 py-2.5 text-sm bg-[var(--ok-bg)] border-[var(--ok)]/30 text-[var(--ok)]">Producto guardado.</div>
       )}
+      {sp.aviso === 'eliminado' && (
+        <div className="card px-4 py-2.5 text-sm bg-[var(--ok-bg)] border-[var(--ok)]/30 text-[var(--ok)]">Producto eliminado.</div>
+      )}
       {sp.aviso === 'agregado' && (
         <div className="card px-4 py-2.5 text-sm bg-[var(--ok-bg)] border-[var(--ok)]/30 text-[var(--ok)]">Agregado guardado.</div>
       )}

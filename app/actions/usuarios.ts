@@ -46,22 +46,26 @@ export async function actualizarUsuario(formData: FormData): Promise<void> {
   const id = String(formData.get('id') ?? '')
   const rol = String(formData.get('rol') ?? '')
   const activo = formData.get('activo') === '1'
+  const nombre = String(formData.get('nombre') ?? '').trim().slice(0, 60)
+  const email = String(formData.get('email') ?? '').trim().toLowerCase().slice(0, 120)
   if (!esRol(rol)) error('Rol inválido.')
+  if (!EMAIL.test(email)) error('Revisá el email.')
   if (id === yo.userId && (rol !== 'dueno' || !activo)) error('No podés quitarte el rol de dueño ni desactivarte a vos mismo.')
   try {
     await tx(async c => {
       const r = await c.query(
         `update usuarios
             set sesion_version = sesion_version + case when rol is distinct from $2 or activo is distinct from $3 then 1 else 0 end,
-                rol = $2, activo = $3
+                rol = $2, activo = $3, nombre = nullif($4, ''), email = $5
           where id::text = $1`,
-        [id, rol, activo],
+        [id, rol, activo, nombre, email],
       )
       if (!r.rowCount) throw new Error('El usuario no existe.')
       const d = await c.query(`select count(*)::int as n from usuarios where rol = 'dueno' and activo`)
       if (d.rows[0].n < 1) throw new Error('Tiene que quedar al menos un dueño activo.')
     })
   } catch (e) {
+    if ((e as { code?: string }).code === '23505') error('Ya hay otro usuario con ese email.')
     error(e instanceof Error && !('code' in e) ? e.message : mensajeError(e))
   }
   volver('?ok=guardado')

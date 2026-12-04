@@ -46,26 +46,34 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
             const soyYo = u.id === yo.userId
             return (
               <li key={u.id} className={`px-5 py-3.5 space-y-2 ${u.activo ? '' : 'opacity-60'}`}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium text-sm">
-                      {u.nombre ?? u.email} {soyYo && <span className="chip chip-neutral ml-1">Vos</span>}
-                      {!u.activo && <span className="chip chip-danger ml-1">Desactivado</span>}
-                    </p>
-                    <p className="text-xs text-[var(--ink-soft)]">{u.email} · desde {fecha(u.creado_en)}</p>
-                  </div>
-                  <form action={actualizarUsuario} className="flex items-center gap-2">
-                    <input type="hidden" name="id" value={u.id} />
-                    <select name="rol" defaultValue={u.rol} disabled={soyYo} className="input input-sm w-auto" aria-label="Rol">
-                      {(Object.keys(ROLES) as Rol[]).map(r => <option key={r} value={r}>{ROLES[r].label}</option>)}
-                    </select>
-                    <select name="activo" defaultValue={u.activo ? '1' : '0'} disabled={soyYo} className="input input-sm w-auto" aria-label="Estado">
-                      <option value="1">Activo</option>
-                      <option value="0">Desactivado</option>
-                    </select>
-                    {!soyYo && <button type="submit" className="btn btn-sm">Guardar</button>}
-                  </form>
-                </div>
+                <p className="font-medium text-sm">
+                  {u.nombre ?? u.email} {soyYo && <span className="chip chip-neutral ml-1">Vos</span>}
+                  {!u.activo && <span className="chip chip-danger ml-1">Desactivado</span>}
+                  <span className="text-xs text-[var(--ink-soft)] font-normal"> · desde {fecha(u.creado_en)}</span>
+                </p>
+                <form action={actualizarUsuario} className="flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="id" value={u.id} />
+                  <input name="nombre" defaultValue={u.nombre ?? ''} placeholder="Nombre" maxLength={60} className="input input-sm w-36" aria-label="Nombre" />
+                  <input name="email" type="email" defaultValue={u.email} required className="input input-sm w-56" aria-label="Email" />
+                  {soyYo ? (
+                    <>
+                      <input type="hidden" name="rol" value={u.rol} />
+                      <input type="hidden" name="activo" value="1" />
+                      <span className="text-xs text-[var(--ink-soft)]">{ROLES[u.rol].label} · activo</span>
+                    </>
+                  ) : (
+                    <>
+                      <select name="rol" defaultValue={u.rol} className="input input-sm w-auto" aria-label="Rol">
+                        {(Object.keys(ROLES) as Rol[]).map(r => <option key={r} value={r}>{ROLES[r].label}</option>)}
+                      </select>
+                      <select name="activo" defaultValue={u.activo ? '1' : '0'} className="input input-sm w-auto" aria-label="Estado">
+                        <option value="1">Activo</option>
+                        <option value="0">Desactivado</option>
+                      </select>
+                    </>
+                  )}
+                  <button type="submit" className="btn btn-sm">Guardar</button>
+                </form>
                 <details className="text-xs">
                   <summary className="cursor-pointer text-[var(--ink-soft)]">Cambiar contraseña</summary>
                   <form action={cambiarClave} className="flex flex-wrap items-center gap-2 mt-2">

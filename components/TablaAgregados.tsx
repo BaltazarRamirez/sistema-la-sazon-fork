@@ -10,6 +10,8 @@ import {
 } from '@/lib/armado'
 import { pesos } from '@/lib/formato'
 import { Campo, MensajeError } from '@/components/ui'
+import BotonEliminar from '@/components/BotonEliminar'
+import { eliminarAgregado } from '@/app/actions/eliminar'
 
 const ORDEN_GRUPO: AgregadoDef['grupo'][] = ['aderezo', 'topping', 'extra']
 
@@ -89,7 +91,15 @@ export default function TablaAgregados({
             </Campo>
           </div>
           <MensajeError error={error} />
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {editando && (
+              <BotonEliminar
+                className="mr-auto"
+                que={`el agregado «${editando.nombre}» (las ventas pasadas no cambian)`}
+                destino="/menu?vista=agregados"
+                accion={() => eliminarAgregado(editando.id)}
+              />
+            )}
             <Link href="/menu?vista=agregados" className="btn">Cancelar</Link>
             <button type="submit" className="btn btn-primary">{editando ? 'Guardar' : 'Crear'}</button>
           </div>

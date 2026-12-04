@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { MEDIOS_PAGO } from '@/lib/catalogo'
 import { fechaHora, hora, pesos } from '@/lib/formato'
 import { cajaAbierta, cajasCerradas, getCaja, movimientosCaja, resumenCaja, type Caja, type MovimientoCaja, type ResumenCaja } from '@/lib/datos/caja'
-import { abrirCaja, borrarMovimientoCaja, cerrarCaja, movimientoCaja } from '@/app/actions/caja'
+import { abrirCaja, borrarMovimientoCaja, cerrarCaja, movimientoCaja, reabrirCaja } from '@/app/actions/caja'
+import { verifySession } from '@/lib/dal'
 import { MensajeError } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
@@ -17,7 +18,8 @@ export default async function CajaPage({
   const vista = sp.ver ? await getCaja(sp.ver) : null
 
   if (vista && vista.cerrada_en) {
-    const movs = await movimientosCaja(vista.id)
+    const [movs, { rol }] = await Promise.all([movimientosCaja(vista.id), verifySession()])
+    const esUltima = !abierta && historial[0]?.id === vista.id
     return (
       <div className="space-y-6">
         <div>
@@ -32,7 +34,16 @@ export default async function CajaPage({
         <Resumen r={vista.resumen!} fondo={vista.fondo_inicial} />
         <Movimientos movs={movs} editable={false} />
         {vista.notas && <div className="card px-5 py-4 text-sm"><b>Notas:</b> {vista.notas}</div>}
-        <BotonImprimir />
+        <MensajeError error={sp.error} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <BotonImprimir />
+          {rol === 'dueno' && esUltima && (
+            <form action={reabrirCaja}>
+              <input type="hidden" name="caja_id" value={vista.id} />
+              <button type="submit" className="btn btn-sm">Reabrir caja</button>
+            </form>
+          )}
+        </div>
       </div>
     )
   }

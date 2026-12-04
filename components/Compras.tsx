@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { anularCompra, crearCompra, marcarPagada, recibirCompra } from '@/app/actions/compras'
+import { anularCompra, crearCompra, editarCompra, marcarPagada, recibirCompra } from '@/app/actions/compras'
 import { guardarInsumo } from '@/app/actions/stock'
 import { CATEGORIAS_INSUMO, MEDIOS_PAGO, UNIDADES_COMPRA, UNIDADES_STOCK } from '@/lib/catalogo'
 import { cantidad, fechaHora, num, pesos } from '@/lib/formato'
@@ -95,6 +95,7 @@ export default function Compras({
   const [nueva, setNueva] = useState(abrirNueva)
   const [abierta, setAbierta] = useState<string | null>(verId)
   const [anulando, setAnulando] = useState<CompraFila | null>(null)
+  const [editandoCompra, setEditandoCompra] = useState<CompraFila | null>(null)
   const [aviso, setAviso] = useState<{ texto: string; wa?: string | null } | null>(null)
 
   // Si el servidor manda datos nuevos (router.refresh / cambio de URL), se reemplaza lo local.
@@ -258,7 +259,10 @@ export default function Compras({
                           {c.notas && <p>Notas: {c.notas}</p>}
                         </div>
                         {c.estado !== 'cancelada' && (
-                          <button onClick={() => setAnulando(c)} className="text-[var(--danger)] hover:underline">Anular compra</button>
+                          <div className="flex gap-4">
+                            <button onClick={() => setEditandoCompra(c)} className="link">Editar compra</button>
+                            <button onClick={() => setAnulando(c)} className="text-[var(--danger)] hover:underline">Anular compra</button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -277,6 +281,15 @@ export default function Compras({
           sugerirInicial={sugerir}
           onClose={cerrarNueva}
           onSaved={(texto, wa) => { cerrarNueva(); setAviso({ texto, wa }); router.refresh() }}
+        />
+      )}
+      {editandoCompra && (
+        <NuevaCompraModal
+          form={form}
+          proveedorInicial={editandoCompra.proveedor_id}
+          editar={editandoCompra}
+          onClose={() => setEditandoCompra(null)}
+          onSaved={texto => { setEditandoCompra(null); setAviso({ texto }); router.refresh() }}
         />
       )}
       <ConfirmModal
@@ -360,12 +373,15 @@ function NuevaCompraModal({
   form,
   proveedorInicial,
   sugerirInicial = false,
+  editar = null,
   onClose,
   onSaved,
 }: {
   form: DatosFormCompra
   proveedorInicial: string | null
   sugerirInicial?: boolean
+  /** Compra existente a corregir (si estaba en el stock, se recalcula) */
+  editar?: CompraFila | null
   onClose: () => void
   onSaved: (texto: string, wa: string | null) => void
 }) {
@@ -373,14 +389,19 @@ function NuevaCompraModal({
   const [catalogo, setCatalogo] = useState(form.insumos)
   const [lineas, setLineas] = useState<LineaForm[]>(() => {
     const vacia = [{ key: 'linea-inicial', insumo_id: '', texto: '', cantidad: '', precio: '', nuevo: null }]
+    if (editar) {
+      return editar.items.map(i => ({
+        key: i.id, insumo_id: i.insumo_id, texto: i.nombre, cantidad: String(i.cantidad_recibida ?? i.cantidad_pedida), precio: String(i.precio), nuevo: null,
+      }))
+    }
     if (!sugerirInicial || !proveedorInicial) return vacia
     const sug = lineasSugeridasDe(form, proveedorInicial)
     return sug.length ? sug : vacia
   })
-  const [pagada, setPagada] = useState(false)
-  const [medioPago, setMedioPago] = useState('transferencia')
-  const [comprobante, setComprobante] = useState('')
-  const [notas, setNotas] = useState('')
+  const [pagada, setPagada] = useState(editar?.pagada ?? false)
+  const [medioPago, setMedioPago] = useState(editar?.medio_pago ?? 'transferencia')
+  const [comprobante, setComprobante] = useState(editar?.comprobante ?? '')
+  const [notas, setNotas] = useState(editar?.notas ?? '')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -516,6 +537,24 @@ function NuevaCompraModal({
     }
     setLineas(prev => prev.map(l => resueltas.find(r => r.key === l.key) ?? l))
 
+    if (editar) {
+      const e = await editarCompra(editar.id, {
+        proveedor_id: proveedorId,
+        items: resueltas.map(l => ({
+          insumo_id: l.insumo_id,
+          cantidad: Number(l.cantidad.replace(',', '.')),
+          precio: Number(l.precio.replace(',', '.')) || 0,
+        })),
+        pagada,
+        medio_pago: pagada ? medioPago : null,
+        comprobante: comprobante || null,
+        notas: notas || null,
+      })
+      setGuardando(false)
+      if (e.error) return setError(e.error)
+      return onSaved(`Compra #${e.numero} corregida${editar.estado === 'recibida' ? '. El stock se recalculó' : ''}.`, null)
+    }
+
     const r = await crearCompra({
       proveedor_id: proveedorId,
       items: resueltas.map(l => ({
@@ -536,7 +575,7 @@ function NuevaCompraModal({
   }
 
   return (
-    <Modal open titulo="Nueva compra" onClose={onClose} ancho="max-w-3xl">
+    <Modal open titulo={editar ? `Editar compra #${editar.numero}` : 'Nueva compra'} onClose={onClose} ancho="max-w-3xl">
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
           <Campo label="Proveedor">

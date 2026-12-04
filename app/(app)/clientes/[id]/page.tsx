@@ -6,12 +6,13 @@ import { datosPremio, getClienteDetalle } from '@/lib/datos/clientes'
 import KpiCard from '@/components/KpiCard'
 import { Barra } from '@/components/ui'
 import FichaCliente from '@/components/FichaCliente'
+import { verifySession } from '@/lib/dal'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ClientePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const [data, premio] = await Promise.all([getClienteDetalle(id), datosPremio()])
+  const [data, premio, { rol }] = await Promise.all([getClienteDetalle(id), datosPremio(), verifySession()])
   if (!data) notFound()
 
   const { cliente, stats, favoritos, cupones, ventas } = data
@@ -97,6 +98,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
             cupones={cupones}
             productos={premio.productos}
             plantilla={premio.plantilla}
+            puedeEliminar={rol === 'dueno'}
           />
         </div>
       </div>

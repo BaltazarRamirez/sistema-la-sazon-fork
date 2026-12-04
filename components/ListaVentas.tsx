@@ -8,6 +8,7 @@ import { CANALES, ESTADO_COLOR, ESTADO_LABEL, ESTADOS_VENTA, MEDIOS_PAGO, MODALI
 import { fechaHora, linkWhatsApp, pesos } from '@/lib/formato'
 import { labelAvanzar, siguienteEstado } from '@/lib/estados-venta'
 import ConfirmModal from '@/components/ConfirmModal'
+import CorregirVenta from '@/components/CorregirVenta'
 
 export interface VentaFila {
   id: string
@@ -201,6 +202,7 @@ export default function ListaVentas({
                         <p className="flex justify-between pt-2 border-t border-[var(--paper-line)] font-semibold">
                           <span>Total</span><span className="tabular">{pesos(v.total)}</span>
                         </p>
+                        {v.estado !== 'cancelado' && <CorregirVenta venta={v} />}
                       </div>
                     </div>
                   )}

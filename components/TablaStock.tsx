@@ -8,6 +8,8 @@ import { CATEGORIAS_INSUMO, UNIDADES_COMPRA, UNIDADES_STOCK } from '@/lib/catalo
 import { cantidad, num, pesos, plural } from '@/lib/formato'
 import { estadoStock } from '@/lib/stock'
 import { Campo, MensajeError, Modal } from '@/components/ui'
+import BotonEliminar from '@/components/BotonEliminar'
+import { eliminarInsumo } from '@/app/actions/eliminar'
 
 export interface InsumoFila {
   id: string
@@ -345,9 +347,12 @@ export function InsumoModal({ insumo, onClose, onSaved }: { insumo: InsumoFila |
                 <button onClick={() => setConfirmarBaja(false)} className="btn btn-sm">No</button>
               </div>
             ) : (
-              <button onClick={() => setConfirmarBaja(true)} className="text-xs text-[var(--ink-soft)] hover:text-[var(--danger)]">
-                {insumo.activo ? 'Dar de baja' : 'Reactivar'}
-              </button>
+              <div className="flex flex-col items-start gap-1.5">
+                <button onClick={() => setConfirmarBaja(true)} className="text-xs text-[var(--ink-soft)] hover:text-[var(--danger)]">
+                  {insumo.activo ? 'Dar de baja' : 'Reactivar'}
+                </button>
+                <BotonEliminar que={`«${insumo.nombre}»`} destino="/stock" accion={() => eliminarInsumo(insumo.id)} />
+              </div>
             )
           ) : <span />}
           <div className="flex gap-2">

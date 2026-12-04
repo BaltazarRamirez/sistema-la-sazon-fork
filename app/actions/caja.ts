@@ -73,3 +73,28 @@ export async function cerrarCaja(formData: FormData): Promise<void> {
   }
   volver(`?ver=${id}`)
 }
+
+/**
+ * Reabre la última caja cerrada (por ejemplo, si se cerró antes de tiempo o se contó mal).
+ * Sólo el dueño, sólo la última y sólo si no hay otra abierta. Borra la foto del cierre:
+ * al volver a cerrarla se recalcula todo.
+ */
+export async function reabrirCaja(formData: FormData): Promise<void> {
+  await requireRol('dueno')
+  const id = String(formData.get('caja_id') ?? '')
+  try {
+    const r = await q(
+      `update cajas set cerrada_en = null, cerrada_por = null, efectivo_esperado = null, efectivo_contado = null,
+              diferencia = null, resumen = null
+        where id::text = $1 and cerrada_en is not null
+          and id = (select id from cajas order by abierta_en desc limit 1)
+          and not exists (select 1 from cajas where cerrada_en is null)
+        returning id`,
+      [id],
+    )
+    if (!r.length) volver(`?ver=${id}&error=${encodeURIComponent('Sólo se puede reabrir la última caja, y sin otra abierta.')}`)
+  } catch (err) {
+    volver(`?ver=${id}&error=${encodeURIComponent(mensajeError(err, 'No se pudo reabrir la caja.'))}`)
+  }
+  volver('?ok=reabierta')
+}

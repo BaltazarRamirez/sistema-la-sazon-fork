@@ -6,6 +6,8 @@ import { guardarProducto, guardarProductoDesdeForm, toggleProductoDesdeForm } fr
 import { CATEGORIAS, ORDEN_CATEGORIAS, labelTamano, precioDe, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { pesos } from '@/lib/formato'
 import { Campo, MensajeError, Modal } from '@/components/ui'
+import BotonEliminar from '@/components/BotonEliminar'
+import { eliminarProducto } from '@/app/actions/eliminar'
 
 export interface ProductoMenu {
   id: string
@@ -94,7 +96,15 @@ export default function TablaMenu({
             </Campo>
           </div>
           <MensajeError error={error} />
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {editando && (
+              <BotonEliminar
+                className="mr-auto"
+                que={`«${editando.nombre}»`}
+                destino="/menu?aviso=eliminado"
+                accion={() => eliminarProducto(editando.id)}
+              />
+            )}
             <Link href="/menu" className="btn">Cancelar</Link>
             <button type="submit" className="btn btn-primary">{editando ? 'Guardar' : 'Crear y cargar receta'}</button>
           </div>

@@ -150,3 +150,35 @@ export async function anularCompra(id: string): Promise<Resultado> {
     return { error: mensajeError(e, 'No se pudo anular la compra.') }
   }
 }
+
+/**
+ * Corrige una compra ya cargada: proveedor, ítems (cantidad y precio) y datos de pago.
+ * Si ya estaba en el stock, la base deshace lo que había sumado y lo vuelve a sumar corregido.
+ */
+export async function editarCompra(id: string, d: Omit<DatosCompra, 'recibida' | 'fecha'>): Promise<Resultado> {
+  await requireRol('dueno')
+  if (!d.proveedor_id) return { error: 'Elegí el proveedor.' }
+  const items = d.items.filter(i => i.insumo_id)
+  if (items.length === 0) return { error: 'Agregá al menos un insumo.' }
+  if (new Set(items.map(i => i.insumo_id)).size !== items.length) return { error: 'Hay un insumo repetido.' }
+  for (const i of items) {
+    if (!(i.cantidad > 0)) return { error: 'Todas las cantidades tienen que ser mayores a cero.' }
+    if (!(i.precio >= 0)) return { error: 'Revisá los precios.' }
+  }
+  try {
+    const numero = await tx(async c => {
+      await c.query('select editar_compra($1, $2, $3::jsonb)', [id, d.proveedor_id, JSON.stringify(items)])
+      const r = await c.query(
+        `update compras set pagada = $2, medio_pago = case when $2 then nullif($3, '') end,
+                comprobante = nullif($4, ''), notas = nullif($5, '')
+          where id = $1 returning numero`,
+        [id, d.pagada, d.medio_pago ?? '', d.comprobante?.trim() ?? '', d.notas?.trim() ?? ''],
+      )
+      return r.rows[0].numero as number
+    })
+    revalidatePath('/', 'layout')
+    return { ok: true, id, numero }
+  } catch (e) {
+    return { error: mensajeError(e, 'No se pudo guardar la compra.') }
+  }
+}
