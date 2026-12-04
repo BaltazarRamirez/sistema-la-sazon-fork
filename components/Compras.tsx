@@ -9,6 +9,7 @@ import { CATEGORIAS_INSUMO, MEDIOS_PAGO, UNIDADES_COMPRA, UNIDADES_STOCK } from 
 import { cantidad, fechaHora, num, pesos } from '@/lib/formato'
 import { Campo, MensajeError, Modal } from '@/components/ui'
 import ConfirmModal from '@/components/ConfirmModal'
+import { cantidadSugerida, hayQueReponer } from '@/lib/compras-sugeridas'
 
 export interface ItemCompra {
   id: string
@@ -74,6 +75,7 @@ export default function Compras({
   filtro,
   abrirNueva,
   proveedorInicial,
+  sugerir = false,
   verId,
   form,
 }: {
@@ -81,6 +83,8 @@ export default function Compras({
   filtro: string
   abrirNueva: boolean
   proveedorInicial: string | null
+  /** Abrir la compra nueva con lo que hay que reponer de ese proveedor */
+  sugerir?: boolean
   verId: string | null
   form: DatosFormCompra
 }) {
@@ -270,6 +274,7 @@ export default function Compras({
         <NuevaCompraModal
           form={form}
           proveedorInicial={proveedorInicial}
+          sugerirInicial={sugerir}
           onClose={cerrarNueva}
           onSaved={(texto, wa) => { cerrarNueva(); setAviso({ texto, wa }); router.refresh() }}
         />
@@ -333,22 +338,45 @@ function unidadesPara(compra: string): { unidad: string; equivalencia: string } 
   return { unidad: 'unidad', equivalencia: '1' }
 }
 
+/** Líneas sugeridas para abrir el formulario ya armado (desde "Qué comprar"). */
+function lineasSugeridasDe(form: DatosFormCompra, provId: string): LineaForm[] {
+  const lista = new Set(form.precios.filter(p => p.proveedor_id === provId).map(p => p.insumo_id))
+  return form.insumos
+    .filter(i => hayQueReponer(i) && (lista.size === 0 || lista.has(i.id)))
+    .map(i => {
+      const p = form.precios.find(x => x.proveedor_id === provId && x.insumo_id === i.id)
+      return {
+        key: `sug-${i.id}`,
+        insumo_id: i.id,
+        texto: i.nombre,
+        cantidad: String(cantidadSugerida(i)),
+        precio: p ? String(p.precio) : String(Math.round(i.costo_unitario * i.equivalencia)),
+        nuevo: null,
+      }
+    })
+}
+
 function NuevaCompraModal({
   form,
   proveedorInicial,
+  sugerirInicial = false,
   onClose,
   onSaved,
 }: {
   form: DatosFormCompra
   proveedorInicial: string | null
+  sugerirInicial?: boolean
   onClose: () => void
   onSaved: (texto: string, wa: string | null) => void
 }) {
   const [proveedorId, setProveedorId] = useState(proveedorInicial ?? '')
   const [catalogo, setCatalogo] = useState(form.insumos)
-  const [lineas, setLineas] = useState<LineaForm[]>([
-    { key: 'linea-inicial', insumo_id: '', texto: '', cantidad: '', precio: '', nuevo: null },
-  ])
+  const [lineas, setLineas] = useState<LineaForm[]>(() => {
+    const vacia = [{ key: 'linea-inicial', insumo_id: '', texto: '', cantidad: '', precio: '', nuevo: null }]
+    if (!sugerirInicial || !proveedorInicial) return vacia
+    const sug = lineasSugeridasDe(form, proveedorInicial)
+    return sug.length ? sug : vacia
+  })
   const [pagada, setPagada] = useState(false)
   const [medioPago, setMedioPago] = useState('transferencia')
   const [comprobante, setComprobante] = useState('')
@@ -386,28 +414,29 @@ function NuevaCompraModal({
     }))
   }
 
-  // Sugiere lo que está bajo el mínimo: lo que vende este proveedor (o todo, si no tiene lista)
-  function sugerir() {
-    const candidatos = form.insumos.filter(i =>
-      i.stock_actual <= i.stock_minimo * 1.2 && (listaProveedor.size === 0 || listaProveedor.has(i.id)))
-    const nuevas: LineaForm[] = candidatos
-      .filter(i => !lineas.some(l => l.insumo_id === i.id))
+  // Sugiere lo que hay que reponer: lo que vende este proveedor (o todo, si no tiene lista)
+  function lineasSugeridas(provId: string, existentes: LineaForm[]): LineaForm[] {
+    const lista = new Set(form.precios.filter(p => p.proveedor_id === provId).map(p => p.insumo_id))
+    return form.insumos
+      .filter(i => hayQueReponer(i) && (lista.size === 0 || lista.has(i.id)))
+      .filter(i => !existentes.some(l => l.insumo_id === i.id))
       .map(i => {
-        const objetivo = Math.max(i.stock_minimo * 2, i.consumo_diario * 4)
-        const falta = Math.max(0, objetivo - i.stock_actual) / i.equivalencia
-        const cant = ['kg', 'litro'].includes(i.unidad_compra) ? Math.ceil(falta * 2) / 2 : Math.ceil(falta)
-        const p = precioDe(proveedorId, i.id)
+        const p = precioDe(provId, i.id)
         return {
           key: crypto.randomUUID(),
           insumo_id: i.id,
           texto: i.nombre,
-          cantidad: String(Math.max(cant, 1)),
+          cantidad: String(cantidadSugerida(i)),
           precio: p ? String(p.precio) : String(Math.round(i.costo_unitario * i.equivalencia)),
           nuevo: null,
         }
       })
+  }
+
+  function sugerir() {
+    const nuevas = lineasSugeridas(proveedorId, lineas)
     setLineas(prev => [...prev.filter(l => l.insumo_id || l.nuevo), ...nuevas, ...(nuevas.length ? [] : [lineaVacia()])])
-    if (nuevas.length === 0) setError(listaProveedor.size ? 'Nada de lo que vende este proveedor está bajo el mínimo.' : 'No hay insumos bajo el mínimo.')
+    if (nuevas.length === 0) setError(listaProveedor.size ? 'Nada de lo que vende este proveedor hace falta reponer.' : 'No hay insumos para reponer.')
     else setError(null)
   }
 
