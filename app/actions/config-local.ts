@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { verifySession } from '@/lib/dal'
+import { requireRol } from '@/lib/dal'
 import { mensajeError, q } from '@/lib/db'
 import { normalizarHorarios } from '@/lib/horario'
 import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
@@ -18,7 +18,7 @@ function error(msg: string): never {
 }
 
 export async function guardarConfigLocal(formData: FormData): Promise<void> {
-  await verifySession()
+  await requireRol('dueno')
   const texto = (k: string, max: number) => String(formData.get(k) ?? '').trim().slice(0, max)
 
   const nombre = texto('nombre', 60)

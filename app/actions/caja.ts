@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { verifySession } from '@/lib/dal'
+import { requireRol } from '@/lib/dal'
 import { mensajeError, q, q1 } from '@/lib/db'
 
 function monto(v: FormDataEntryValue | null): number | null {
@@ -21,7 +21,7 @@ function volver(extra = ''): never {
 }
 
 export async function abrirCaja(formData: FormData): Promise<void> {
-  const { userId } = await verifySession()
+  const { userId } = await requireRol('dueno', 'cajero')
   const fondo = monto(formData.get('fondo')) ?? 0
   try {
     await q(`insert into cajas (abierta_por, fondo_inicial) values ((select id from usuarios where id::text = $1), $2)`, [userId, fondo])
@@ -33,7 +33,7 @@ export async function abrirCaja(formData: FormData): Promise<void> {
 }
 
 export async function movimientoCaja(formData: FormData): Promise<void> {
-  const { userId } = await verifySession()
+  const { userId } = await requireRol('dueno', 'cajero')
   const tipo = String(formData.get('tipo'))
   const m = monto(formData.get('monto'))
   const motivo = String(formData.get('motivo') ?? '').trim().slice(0, 200)
@@ -50,7 +50,7 @@ export async function movimientoCaja(formData: FormData): Promise<void> {
 }
 
 export async function borrarMovimientoCaja(formData: FormData): Promise<void> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   const id = String(formData.get('id') ?? '')
   // Sólo se puede borrar mientras la caja sigue abierta
   await q(
@@ -62,7 +62,7 @@ export async function borrarMovimientoCaja(formData: FormData): Promise<void> {
 }
 
 export async function cerrarCaja(formData: FormData): Promise<void> {
-  const { userId } = await verifySession()
+  const { userId } = await requireRol('dueno', 'cajero')
   const id = String(formData.get('caja_id') ?? '')
   const contado = monto(formData.get('contado'))
   if (contado == null) volver(`?error=${encodeURIComponent('Cargá el efectivo que contaste en la caja.')}`)

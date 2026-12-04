@@ -1,0 +1,101 @@
+import { requireRol } from '@/lib/dal'
+import { q } from '@/lib/db'
+import { fecha } from '@/lib/formato'
+import { ROLES, type Rol } from '@/lib/permisos'
+import { actualizarUsuario, cambiarClave, crearUsuario } from '@/app/actions/usuarios'
+import { MensajeError } from '@/components/ui'
+
+export const dynamic = 'force-dynamic'
+
+const OK: Record<string, string> = {
+  creado: 'Usuario creado. Pasale el email y la contraseña para que entre.',
+  guardado: 'Cambios guardados. Si estaba con la sesión abierta, tiene que volver a entrar.',
+  clave: 'Contraseña cambiada. Tiene que volver a entrar con la nueva.',
+}
+
+export default async function UsuariosPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const yo = await requireRol('dueno')
+  const sp = await searchParams
+  const usuarios = await q<{ id: string; email: string; nombre: string | null; rol: Rol; activo: boolean; creado_en: string }>(
+    `select id, email, nombre, rol, activo, creado_en from usuarios order by activo desc, rol, coalesce(nombre, email)`,
+  )
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <h1 className="h1">Usuarios</h1>
+        <p className="sub mt-1">Cada persona con su usuario y su rol. Así el cajero no ve costos y la cocina sólo ve sus pedidos.</p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {(Object.keys(ROLES) as Rol[]).map(r => (
+          <div key={r} className="card px-4 py-3">
+            <p className="font-semibold text-sm">{ROLES[r].label}</p>
+            <p className="text-xs text-[var(--ink-soft)] mt-0.5">{ROLES[r].descripcion}</p>
+          </div>
+        ))}
+      </div>
+
+      {sp.ok && OK[sp.ok] && <p className="text-sm text-[var(--ok)]">{OK[sp.ok]}</p>}
+      <MensajeError error={sp.error} />
+
+      <div className="card">
+        <div className="card-head"><h2 className="h2">Equipo</h2></div>
+        <ul className="divide-y divide-[var(--paper-line)]">
+          {usuarios.map(u => {
+            const soyYo = u.id === yo.userId
+            return (
+              <li key={u.id} className={`px-5 py-3.5 space-y-2 ${u.activo ? '' : 'opacity-60'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm">
+                      {u.nombre ?? u.email} {soyYo && <span className="chip chip-neutral ml-1">Vos</span>}
+                      {!u.activo && <span className="chip chip-danger ml-1">Desactivado</span>}
+                    </p>
+                    <p className="text-xs text-[var(--ink-soft)]">{u.email} · desde {fecha(u.creado_en)}</p>
+                  </div>
+                  <form action={actualizarUsuario} className="flex items-center gap-2">
+                    <input type="hidden" name="id" value={u.id} />
+                    <select name="rol" defaultValue={u.rol} disabled={soyYo} className="input input-sm w-auto" aria-label="Rol">
+                      {(Object.keys(ROLES) as Rol[]).map(r => <option key={r} value={r}>{ROLES[r].label}</option>)}
+                    </select>
+                    <select name="activo" defaultValue={u.activo ? '1' : '0'} disabled={soyYo} className="input input-sm w-auto" aria-label="Estado">
+                      <option value="1">Activo</option>
+                      <option value="0">Desactivado</option>
+                    </select>
+                    {!soyYo && <button type="submit" className="btn btn-sm">Guardar</button>}
+                  </form>
+                </div>
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-[var(--ink-soft)]">Cambiar contraseña</summary>
+                  <form action={cambiarClave} className="flex flex-wrap items-center gap-2 mt-2">
+                    <input type="hidden" name="id" value={u.id} />
+                    <input name="clave" type="password" minLength={8} required placeholder="Nueva contraseña (mín. 8)" autoComplete="new-password" className="input input-sm w-56" />
+                    <button type="submit" className="btn btn-sm">Cambiar</button>
+                    {soyYo && <span className="text-[var(--ink-soft)]">Después vas a tener que volver a entrar.</span>}
+                  </form>
+                </details>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+
+      <form action={crearUsuario} className="card px-5 py-5 space-y-3">
+        <p className="eyebrow">Nuevo usuario</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block"><span className="label">Nombre</span><input name="nombre" maxLength={60} className="input" placeholder="Ej. Juli" /></label>
+          <label className="block"><span className="label">Email (para entrar)</span><input name="email" type="email" required className="input" autoComplete="off" /></label>
+          <label className="block">
+            <span className="label">Rol</span>
+            <select name="rol" defaultValue="cajero" className="input">
+              {(Object.keys(ROLES) as Rol[]).map(r => <option key={r} value={r}>{ROLES[r].label}</option>)}
+            </select>
+          </label>
+          <label className="block"><span className="label">Contraseña inicial</span><input name="clave" type="password" minLength={8} required className="input" autoComplete="new-password" /></label>
+        </div>
+        <button type="submit" className="btn btn-ember">Crear usuario</button>
+      </form>
+    </div>
+  )
+}

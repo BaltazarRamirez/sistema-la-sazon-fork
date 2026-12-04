@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { verifySession } from '@/lib/dal'
+import { requireRol } from '@/lib/dal'
 import { mensajeError, tx } from '@/lib/db'
 import { TAMANOS } from '@/lib/catalogo'
 import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
@@ -16,7 +16,7 @@ export interface DatosCliente {
 }
 
 export async function guardarCliente(d: DatosCliente, id?: string): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   if (!telefonoValido(d.telefono)) return { error: 'Cargá el WhatsApp con código de área (ej. 381 512 3456).' }
   const telefono = normalizarTelefono(d.telefono) ?? ''
   try {
@@ -56,7 +56,7 @@ export interface DatosCupon {
 
 // Cupón de regalo dado a mano (por ejemplo, para compensar un pedido que salió mal)
 export async function darCuponManual(clienteId: string, d: DatosCupon): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   if (d.tipo === 'producto' && (!d.producto_id || !TAMANOS.includes((d.tamano ?? '') as 'simple'))) return { error: 'Elegí el producto y el tamaño.' }
   if (d.tipo === 'porcentaje' && !(d.valor != null && d.valor > 0 && d.valor <= 100)) return { error: 'El porcentaje tiene que estar entre 1 y 100.' }
   if (d.tipo === 'monto' && !(d.valor != null && d.valor > 0)) return { error: 'Cargá el monto del descuento.' }
@@ -87,7 +87,7 @@ export async function darCuponManual(clienteId: string, d: DatosCupon): Promise<
 }
 
 export async function anularCupon(id: string): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   try {
     const r = await tx(c => c.query(
       `update cupones set estado = 'anulado', nota = coalesce(nota || ' · ', '') || 'Anulado a mano'

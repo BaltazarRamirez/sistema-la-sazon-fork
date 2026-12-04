@@ -10,6 +10,7 @@ import PeriodoSelector from '@/components/PeriodoSelector'
 import { listarVentas, resumenMesas, resumenVentas } from '@/lib/datos/ventas'
 import { origenPublico, urlsMesas } from '@/lib/mesa'
 import { getConfigLocal } from '@/lib/datos/config-local'
+import { verifySession } from '@/lib/dal'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,6 +31,7 @@ export default async function VentasPage({
     : 'lista'
   const cola = vista === 'cola'
   const totalMesas = (await getConfigLocal()).mesas
+  const verCostos = (await verifySession()).rol === 'dueno'
   const mesasVista = vista === 'mesas'
 
   const filtradas = await listarVentas({
@@ -119,7 +121,8 @@ export default async function VentasPage({
         />
       ) : (
         <ListaVentas
-          ventas={ventas}
+          ventas={verCostos ? ventas : ventas.map(v => ({ ...v, costo: 0 }))}
+          verCostos={verCostos}
           pagina={pagina}
           totalPaginas={Math.max(1, Math.ceil(total / POR_PAGINA))}
           filtros={{ estado, q: texto }}

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Cocina · La Sazón' }
 
 export default async function CocinaPage() {
-  await verifySession()
+  const { rol } = await verifySession()
   const pedidos = await pedidosCocina()
-  return <PantallaCocina inicial={pedidos} />
+  return <PantallaCocina inicial={pedidos} soloCocina={rol === 'cocina'} />
 }

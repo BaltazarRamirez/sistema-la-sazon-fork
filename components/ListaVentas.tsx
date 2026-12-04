@@ -37,11 +37,14 @@ export default function ListaVentas({
   pagina,
   totalPaginas,
   filtros,
+  verCostos = true,
 }: {
   ventas: VentaFila[]
   pagina: number
   totalPaginas: number
   filtros: { estado: string; q: string }
+  /** El cajero no ve costos ni márgenes */
+  verCostos?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -194,7 +197,7 @@ export default function ListaVentas({
                         {v.direccion_entrega && <Dato label="Dirección">{v.direccion_entrega}</Dato>}
                         {v.notas && <Dato label="Notas">{v.notas}</Dato>}
                         {v.descuento > 0 && <Dato label={`Cupón ${v.cupon_codigo ?? ''}`}>−{pesos(v.descuento)}</Dato>}
-                        <Dato label="Costo de mercadería">{pesos(v.costo)}{margen != null ? ` · margen ${margen}%` : ''}</Dato>
+                        {verCostos && <Dato label="Costo de mercadería">{pesos(v.costo)}{margen != null ? ` · margen ${margen}%` : ''}</Dato>}
                         <p className="flex justify-between pt-2 border-t border-[var(--paper-line)] font-semibold">
                           <span>Total</span><span className="tabular">{pesos(v.total)}</span>
                         </p>

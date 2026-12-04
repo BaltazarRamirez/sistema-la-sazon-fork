@@ -1,6 +1,7 @@
 import 'server-only'
 import { SignJWT, jwtVerify } from 'jose'
 import { cookies } from 'next/headers'
+import type { Rol } from '@/lib/permisos'
 
 // En producción SESSION_SECRET es obligatorio: sin él cualquiera podría firmar una sesión válida
 // con la clave de desarrollo. Se lee recién al usarlo (no al compilar).
@@ -18,6 +19,9 @@ function claveSesion(): Uint8Array {
 export interface SessionPayload {
   userId: string
   email: string
+  rol: Rol
+  /** usuarios.sesion_version al iniciar sesión: si cambia, la sesión deja de valer */
+  v: number
   [key: string]: unknown
 }
 
@@ -40,9 +44,9 @@ export async function decrypt(session: string | undefined = '') {
   }
 }
 
-export async function createSession(userId: string, email: string) {
+export async function createSession(userId: string, email: string, rol: Rol, v: number) {
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-  const session = await encrypt({ userId, email })
+  const session = await encrypt({ userId, email, rol, v })
   const cookieStore = await cookies()
 
   cookieStore.set('session', session, {

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { logout } from '@/app/actions/auth'
+import { ROLES, puedeEntrar, type Rol } from '@/lib/permisos'
 
 interface Contadores {
   stockBajo: number
@@ -25,6 +26,7 @@ const LINKS = [
   { href: '/clientes', label: 'Clientes', icon: IconClientes },
   { href: '/fidelizacion', label: 'Fidelización', icon: IconCupon },
   { href: '/configuracion', label: 'Configuración', icon: IconConfig },
+  { href: '/usuarios', label: 'Usuarios', icon: IconUsuarios },
 ]
 
 function estaActivo(pathname: string, href: string) {
@@ -33,7 +35,7 @@ function estaActivo(pathname: string, href: string) {
   return pathname.startsWith(href)
 }
 
-export default function Sidebar({ contadores }: { contadores: Contadores }) {
+export default function Sidebar({ contadores, usuario }: { contadores: Contadores; usuario: { nombre: string | null; email: string; rol: Rol } }) {
   const pathname = usePathname()
   const [abierto, setAbierto] = useState(false)
 
@@ -56,7 +58,7 @@ export default function Sidebar({ contadores }: { contadores: Contadores }) {
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-0.5 relative">
-        {LINKS.map(({ href, label, icon: Icon, contador, alerta }) => {
+        {LINKS.filter(l => puedeEntrar(usuario.rol, l.href)).map(({ href, label, icon: Icon, contador, alerta }) => {
           const activo = estaActivo(pathname, href)
           const valor = contador ? contadores[contador] : 0
           return (
@@ -85,6 +87,9 @@ export default function Sidebar({ contadores }: { contadores: Contadores }) {
       </nav>
 
       <div className="px-3 pb-3 relative">
+        <p className="px-3 pb-1 text-[11px] text-[var(--ink-mute)] truncate" title={usuario.email}>
+          {usuario.nombre ?? usuario.email} · {ROLES[usuario.rol].label}
+        </p>
         <form action={logout}>
           <button
             type="submit"
@@ -207,6 +212,9 @@ function IconCupon(p: IconProps) {
 }
 function IconConfig(p: IconProps) {
   return <Svg {...p}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></Svg>
+}
+function IconUsuarios(p: IconProps) {
+  return <Svg {...p}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.6.8 2.6 2.6 3 5.2" /></Svg>
 }
 function IconSalir(p: IconProps) {
   return <Svg {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></Svg>

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { datosCocina } from '@/app/actions/cocina'
 import { cambiarEstadoVenta } from '@/app/actions/ventas'
+import { logout } from '@/app/actions/auth'
 import { MODALIDADES, labelTamano } from '@/lib/catalogo'
 import { siguienteEstado } from '@/lib/estados-venta'
 import type { ItemCocina, ModCocina, PedidoCocina } from '@/lib/datos/cocina'
@@ -33,7 +34,7 @@ function minutos(desde: string, ahora: number) {
   return ahora ? Math.max(0, Math.floor((ahora - new Date(desde).getTime()) / 60000)) : 0
 }
 
-export default function PantallaCocina({ inicial }: { inicial: PedidoCocina[] }) {
+export default function PantallaCocina({ inicial, soloCocina = false }: { inicial: PedidoCocina[]; soloCocina?: boolean }) {
   const [pedidos, setPedidos] = useState(inicial)
   const [ahora, setAhora] = useState(0)
   const [sonido, setSonido] = useState(false)
@@ -116,7 +117,11 @@ export default function PantallaCocina({ inicial }: { inicial: PedidoCocina[] })
           >
             {sonido ? '🔔 Sonido activado' : '🔕 Activar sonido'}
           </button>
-          <Link href="/ventas?vista=cola" className="btn btn-sm">Panel</Link>
+          {soloCocina ? (
+            <form action={logout}><button type="submit" className="btn btn-sm">Salir</button></form>
+          ) : (
+            <Link href="/ventas?vista=cola" className="btn btn-sm">Panel</Link>
+          )}
         </div>
       </header>
 

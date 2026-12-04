@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { verifySession } from '@/lib/dal'
+import { requireRol } from '@/lib/dal'
 import { CATEGORIAS, tamanosDe } from '@/lib/catalogo'
 import { capaDe } from '@/lib/datos/recetas'
 import { mensajeError, q, q1, tx } from '@/lib/db'
@@ -21,7 +21,7 @@ export interface DatosProducto {
 type Resultado = { ok?: true; error?: string; id?: string }
 
 export async function guardarProducto(d: DatosProducto, id?: string): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   if (!d.nombre.trim()) return { error: 'Falta el nombre.' }
   if (!(d.categoria in CATEGORIAS)) return { error: 'Categoría inválida.' }
   for (const p of [d.precio_simple, d.precio_doble, d.precio_triple]) {
@@ -54,7 +54,7 @@ export async function guardarProducto(d: DatosProducto, id?: string): Promise<Re
 }
 
 export async function toggleProducto(id: string, activo: boolean): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   if (!id) return { error: 'Producto inválido.' }
   await q('update productos set activo = $2 where id = $1', [id, activo])
   revalidatePath('/', 'layout')
@@ -81,7 +81,7 @@ export async function guardarAgregado(d: {
   para?: 'hamburguesa' | 'pizzita'
   cantidad: number
 }): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   if (!d.nombre.trim()) return { error: 'Falta el nombre.' }
   if (!(d.precio >= 0)) return { error: 'Revisá el precio.' }
   if (!(d.cantidad > 0)) return { error: 'La cantidad que descuenta del stock tiene que ser mayor a 0.' }
@@ -131,7 +131,7 @@ export async function guardarAgregado(d: {
 }
 
 export async function toggleAgregado(id: string, activo: boolean): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   if (!id) return { error: 'Agregado inválido.' }
   await q('update agregados set activo = $2 where id = $1', [id, activo])
   revalidatePath('/', 'layout')
@@ -140,7 +140,7 @@ export async function toggleAgregado(id: string, activo: boolean): Promise<Resul
 
 /** Preview mock: guarda la receta en memoria (orden de capas inclusive). */
 export async function guardarReceta(productoId: string, items: ItemReceta[]): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   if (!productoId) return { error: 'Producto inválido.' }
   const validos = items.filter(i => i.insumo_id)
   for (const i of validos) {
@@ -325,7 +325,7 @@ export async function toggleAgregadoDesdeForm(formData: FormData): Promise<void>
 class ErrorPromo extends Error {}
 
 export async function guardarPromo(promoId: string, items: PromoItem[]): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   if (!promoId) return { error: 'Promo inválida.' }
   if (items.length > 20) return { error: 'Demasiados productos en la promo.' }
   for (const i of items) {

@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { verifySession } from '@/lib/dal'
+import { requireRol } from '@/lib/dal'
 import { mensajeError, tx } from '@/lib/db'
 
 export interface DatosCompra {
@@ -18,7 +18,7 @@ export interface DatosCompra {
 type Resultado = { ok?: true; error?: string; id?: string; numero?: number }
 
 export async function crearCompra(d: DatosCompra): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   if (!d.proveedor_id) return { error: 'Elegí el proveedor.' }
   const items = d.items.filter(i => i.insumo_id)
   if (items.length === 0) return { error: 'Agregá al menos un insumo.' }
@@ -60,7 +60,7 @@ export async function actualizarPreciosCompra(
   id: string,
   items: { id: string; precio: number }[],
 ): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   for (const i of items) {
     if (!(i.precio >= 0)) return { error: 'Revisá los precios.' }
   }
@@ -92,7 +92,7 @@ export async function recibirCompra(
   fecha: string | null,
   opts?: { pagada?: boolean; medio_pago?: string | null },
 ): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   for (const i of items) {
     if (!(i.cantidad_recibida >= 0) || !(i.precio >= 0)) return { error: 'Revisá cantidades y precios.' }
   }
@@ -127,7 +127,7 @@ export async function recibirCompra(
 }
 
 export async function marcarPagada(id: string, pagada: boolean, medioPago: string | null): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   try {
     await tx(c => c.query(
       'update compras set pagada = $2, medio_pago = coalesce(nullif($3, \'\'), medio_pago) where id = $1',
@@ -141,7 +141,7 @@ export async function marcarPagada(id: string, pagada: boolean, medioPago: strin
 }
 
 export async function anularCompra(id: string): Promise<Resultado> {
-  await verifySession()
+  await requireRol('dueno')
   try {
     await tx(c => c.query('select anular_compra($1)', [id]))
     revalidatePath('/', 'layout')

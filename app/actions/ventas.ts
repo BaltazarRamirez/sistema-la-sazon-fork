@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { verifySession } from '@/lib/dal'
+import { requireRol, verifySession } from '@/lib/dal'
 import { firmaLinea, guardarTicket, leerTicket, resolverTicket, type LineaTicket } from '@/lib/ticket-caja'
 import { mensajeError, q, tx } from '@/lib/db'
 import { CANALES, ESTADOS_VENTA, MEDIOS_PAGO, MODALIDADES, TAMANOS, precioDe, type Tamano } from '@/lib/catalogo'
@@ -58,7 +58,7 @@ export type ResultadoVenta =
   | { ok?: false; error: string }
 
 export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
 
   if (!d.items.length) return { error: 'Agregá al menos un producto.' }
   if (!(d.canal in CANALES) || !(d.modalidad in MODALIDADES) || !(d.medio_pago in MEDIOS_PAGO)) {
@@ -187,8 +187,12 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
 }
 
 export async function cambiarEstadoVenta(id: string, nuevoEstado: string): Promise<{ ok?: true; error?: string; aviso?: string }> {
-  await verifySession()
+  const { rol } = await verifySession()
   if (!ESTADOS_VENTA.includes(nuevoEstado as (typeof ESTADOS_VENTA)[number])) return { error: 'Estado inválido.' }
+  // Cocina sólo avanza pedidos (empezar / listo); cancelar o volver atrás es de caja
+  if (rol === 'cocina' && !['en_preparacion', 'en_camino', 'entregado'].includes(nuevoEstado)) {
+    return { error: 'Desde cocina sólo se puede empezar o marcar listo.' }
+  }
 
   try {
     const aviso = await tx(async c => {
@@ -284,7 +288,7 @@ const SELECT_CLIENTE_CAJA = `
     join v_progreso_fidelidad v on v.cliente_id = cl.id`
 
 export async function buscarClientes(texto: string): Promise<ClienteCaja[]> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   const t = texto.trim()
   if (t.length < 2) return []
   const soloDigitos = t.replace(/\D/g, '')
@@ -301,7 +305,7 @@ export async function buscarClientes(texto: string): Promise<ClienteCaja[]> {
 
 /** Cliente ya elegido (ej. "Nueva venta" desde su ficha). */
 export async function clienteCajaPorId(id: string): Promise<ClienteCaja | null> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null
   const r = await q<ClienteCaja>(`${SELECT_CLIENTE_CAJA} where cl.id = $1`, [id])
   return r[0] ?? null
@@ -313,7 +317,7 @@ function volverCaja(cat: string, extra = '') {
 }
 
 export async function agregarLineaTicket(formData: FormData): Promise<void> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   const productoId = String(formData.get('producto_id') || '')
   const tamanoRaw = String(formData.get('tamano') || 'simple')
   const cat = String(formData.get('cat') || '')
@@ -349,7 +353,7 @@ export async function agregarPromoTicket(d: {
   comp: { quita: string[]; extras: { id: string; cobrar: boolean }[] }[]
   reemplazar?: number | null
 }): Promise<void> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   const comp = (Array.isArray(d.comp) ? d.comp : []).slice(0, 50).map(a => ({
     quita: (a?.quita ?? []).filter(x => typeof x === 'string' && x),
     extras: (a?.extras ?? []).filter(e => e && typeof e.id === 'string' && e.id).map(e => ({ id: e.id, cobrar: !!e.cobrar })),
@@ -371,7 +375,7 @@ export async function agregarPromoTicket(d: {
 }
 
 export async function cambiarLineaTicket(formData: FormData): Promise<void> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   const cat = String(formData.get('cat') || '')
   const idx = Number(formData.get('idx'))
   const delta = Number(formData.get('delta'))
@@ -385,13 +389,13 @@ export async function cambiarLineaTicket(formData: FormData): Promise<void> {
 }
 
 export async function vaciarTicket(formData: FormData): Promise<void> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   await guardarTicket([])
   redirect(volverCaja(String(formData.get('cat') || '')))
 }
 
 export async function registrarVentaDesdeForm(formData: FormData): Promise<void> {
-  await verifySession()
+  await requireRol('dueno', 'cajero')
   const cat = String(formData.get('cat') || '')
   const { items } = await resolverTicket(await leerTicket())
   if (items.length === 0) redirect(volverCaja(cat, `&error=${encodeURIComponent('Agregá al menos un producto.')}`))
