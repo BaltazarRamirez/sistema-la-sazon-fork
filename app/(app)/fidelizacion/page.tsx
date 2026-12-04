@@ -3,6 +3,7 @@ import { fecha, haceCuanto, linkWhatsApp, num, pesos } from '@/lib/formato'
 import { ESTADO_CUPON, describirPremio, estadoCupon, mensajeCupon } from '@/lib/premios'
 import KpiCard from '@/components/KpiCard'
 import ConfigFidelidadForm from '@/components/ConfigFidelidadForm'
+import ReactivarDormido from '@/components/ReactivarDormido'
 import { datosFidelidad, labelOrigenCupon } from '@/lib/datos/fidelidad'
 
 export const dynamic = 'force-dynamic'
@@ -45,7 +46,7 @@ export default async function FidelizacionPage() {
             </div>
           </div>
           {cerca.length === 0 ? <p className="px-6 py-6 sub">Nadie está a una compra del premio.</p> : (
-            <ul className="divide-y divide-[var(--line-soft)] max-h-[320px] overflow-y-auto">
+            <ul className="divide-y divide-[var(--line-soft)] max-h-[420px] overflow-y-auto">
               {cerca.map(c => {
                 const wa = linkWhatsApp(c.telefono, `¡Hola${c.nombre ? ' ' + c.nombre.split(' ')[0] : ''}! Te falta una sola compra en La Sazón para ganarte tu premio. ¡Te esperamos!`)
                 return (
@@ -92,29 +93,22 @@ export default async function FidelizacionPage() {
           <div className="card-head">
             <div>
               <h2 className="h2">Hace rato que no vienen</h2>
-              <p className="text-xs text-[var(--ink-soft)] mt-0.5">Sin comprar hace 14 días o más</p>
+              <p className="text-xs text-[var(--ink-soft)] mt-0.5">Sin comprar hace 14 días o más. Regalales un cupón para que vuelvan.</p>
             </div>
           </div>
           {dormidos.length === 0 ? <p className="px-6 py-6 sub">Nadie dormido por ahora.</p> : (
             <ul className="divide-y divide-[var(--line-soft)] max-h-[320px] overflow-y-auto">
-              {dormidos.map(c => {
-                const wa = linkWhatsApp(
-                  c.telefono,
-                  `¡Hola${c.nombre ? ' ' + c.nombre.split(' ')[0] : ''}! Te extrañamos en La Sazón. ¿Pedimos algo rico hoy?`,
-                )
-                return (
-                  <li key={c.id} className="px-5 py-2.5 flex items-center justify-between gap-3">
-                    <div>
-                      <Link href={`/clientes/${c.id}`} className="text-sm font-medium hover:underline">{c.nombre ?? c.telefono}</Link>
-                      <p className="text-xs text-[var(--ink-soft)]">
-                        Última {c.ultima ? haceCuanto(c.ultima) : '—'}
-                        {c.compras_en_ciclo > 0 ? ` · ${c.compras_en_ciclo}/${c.compras_necesarias} del ciclo` : ''}
-                      </p>
-                    </div>
-                    {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-ember">WhatsApp</a>}
-                  </li>
-                )
-              })}
+              {dormidos.map(c => (
+                <li key={c.id} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div>
+                    <Link href={`/clientes/${c.id}`} className="text-sm font-medium hover:underline">{c.nombre ?? c.telefono}</Link>
+                    <p className="text-xs text-[var(--ink-soft)]">
+                      Última {c.ultima ? haceCuanto(c.ultima) : '—'} · {c.compras} {c.compras === 1 ? 'compra' : 'compras'}
+                    </p>
+                  </div>
+                  <ReactivarDormido cliente={c} />
+                </li>
+              ))}
             </ul>
           )}
         </div>

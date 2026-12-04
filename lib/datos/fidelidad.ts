@@ -30,6 +30,12 @@ export type ClienteAviso = {
   ultima: string | null
 }
 
+export type ClienteDormido = ClienteAviso & {
+  compras: number
+  /** Cupón de regalo vigente que se le dio después de su última compra (para no regalarle dos veces) */
+  cupon_codigo: string | null
+}
+
 const SELECT_CUPON = `
   select cu.id, cu.codigo, cu.origen, cu.tipo, cu.valor, cu.tamano, cu.estado, cu.creado_en, cu.vence_en,
          p.nombre as producto_nombre, p.categoria as producto_categoria,
@@ -80,16 +86,21 @@ export async function datosFidelidad() {
         where cu.estado = 'disponible' and cu.vence_en between now() and now() + interval '7 days'
         order by cu.vence_en`,
     ),
-    q<ClienteAviso>(
-      `select * from (
+    q<ClienteDormido>(
+      `select x.*,
+              (select cu.codigo from cupones cu
+                where cu.cliente_id = x.id and cu.origen = 'manual' and cu.estado = 'disponible'
+                  and cu.creado_en > x.ultima and (cu.vence_en is null or cu.vence_en > now())
+                order by cu.creado_en desc limit 1) as cupon_codigo
+         from (
          select cl.id, cl.nombre, cl.telefono, v.compras_en_ciclo, v.compras_necesarias,
                 (select max(p.creado_en) from pedidos p where p.cliente_id = cl.id and ${VENDIDA}) as ultima,
-                (select count(*) from pedidos p where p.cliente_id = cl.id and ${VENDIDA}) as compras
+                (select count(*) from pedidos p where p.cliente_id = cl.id and ${VENDIDA})::int as compras
            from clientes cl join v_progreso_fidelidad v on v.cliente_id = cl.id
        ) x
         where x.ultima < now() - interval '14 days'
         order by x.compras desc, x.ultima desc
-        limit 8`,
+        limit 25`,
     ),
     q<CuponLista>(`${SELECT_CUPON} order by cu.creado_en desc limit 15`),
   ])
