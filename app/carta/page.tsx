@@ -1,7 +1,7 @@
 import Image from 'next/image'
 import type { Metadata } from 'next'
 import { ORDEN_CATEGORIAS } from '@/lib/catalogo'
-import { listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
+import { itemsPromos, listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
 import { recetasCaja } from '@/lib/datos/recetas'
 import { historialMesaCarta } from '@/lib/datos/ventas'
 import { mesaValida } from '@/lib/mesa'
@@ -28,12 +28,13 @@ export default async function CartaPage({
   const tokenQr = mesa != null ? String(t) : null
   const whatsappConfigurado = Boolean(process.env.WHATSAPP_LOCAL?.replace(/\D/g, ''))
 
-  const [todos, recetasInternas, agregadosHamburguesa, agregadosPizzita, ventasHoy] = await Promise.all([
+  const [todos, recetasInternas, agregadosHamburguesa, agregadosPizzita, ventasHoy, promos] = await Promise.all([
     listarProductosMenu(),
     recetasCaja(),
     listarAgregados('hamburguesa', false),
     listarAgregados('pizzita', false),
     mesa != null ? historialMesaCarta(mesa) : Promise.resolve([]),
+    itemsPromos(),
   ])
   // A la carta pública sólo van datos de venta: nada de costos, ventas ni cantidades de receta.
   const productos = todos.filter(p => p.activo).map(p => ({
@@ -107,6 +108,7 @@ export default async function CartaPage({
         tokenMesa={tokenQr}
         whatsappConfigurado={whatsappConfigurado}
         recetas={recetas}
+        promos={promos}
         agregadosHamburguesa={agregadosHamburguesa}
         agregadosPizzita={agregadosPizzita}
         totalMesa={historialMesa.reduce((a, v) => a + Number(v.total), 0)}

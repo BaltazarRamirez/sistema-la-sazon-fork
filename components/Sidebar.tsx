@@ -8,7 +8,7 @@ import { logout } from '@/app/actions/auth'
 
 interface Contadores {
   stockBajo: number
-  comprasPorRecibir: number
+  comprasSinPagar: number
   ventasEnCurso: number
 }
 
@@ -16,7 +16,7 @@ const LINKS = [
   { href: '/', label: 'Dashboard', icon: IconDashboard },
   { href: '/ventas', label: 'Ventas', icon: IconVentas, contador: 'ventasEnCurso' as const },
   { href: '/stock', label: 'Stock', icon: IconStock, contador: 'stockBajo' as const, alerta: true },
-  { href: '/compras', label: 'Compras', icon: IconCompras, contador: 'comprasPorRecibir' as const },
+  { href: '/compras', label: 'Compras', icon: IconCompras, contador: 'comprasSinPagar' as const },
   { href: '/proveedores', label: 'Proveedores', icon: IconProveedores },
   { href: '/menu', label: 'Menú y recetas', icon: IconMenu },
   { href: '/clientes', label: 'Clientes', icon: IconClientes },

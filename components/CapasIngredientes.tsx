@@ -1,4 +1,4 @@
-import type { CapaVisual } from '@/lib/mock/menu'
+import type { CapaVisual } from '@/lib/armado'
 
 const vb = '0 0 320 56'
 

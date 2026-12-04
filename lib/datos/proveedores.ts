@@ -1,6 +1,6 @@
 import 'server-only'
 import { q } from '@/lib/db'
-import type { PrecioComparar, PrecioFicha } from '@/lib/mock/proveedores'
+import type { PrecioComparar, PrecioFicha } from '@/lib/tipos-proveedores'
 
 /** Precio vigente de cada proveedor × insumo, y el anterior si cambió. */
 export async function listarPreciosComparar(): Promise<PrecioComparar[]> {

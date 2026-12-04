@@ -2,7 +2,6 @@ import 'server-only'
 import type { VentaFila } from '@/components/ListaVentas'
 import { q, q1 } from '@/lib/db'
 import { rangoPeriodo, type Periodo } from '@/lib/periodo'
-import type { ResumenMesa } from '@/lib/mock/ventas'
 
 const PAGADAS = ['en_preparacion', 'en_camino', 'entregado']
 const CURSO = ['pendiente', 'en_preparacion', 'en_camino']
@@ -88,6 +87,14 @@ export function resumenVentas(ventas: VentaFila[]) {
     ingresos: validas.reduce((a, v) => a + v.total, 0),
     descuentos: validas.reduce((a, v) => a + v.descuento, 0),
   }
+}
+
+export type ResumenMesa = {
+  mesa: number
+  pedidos: VentaFila[]
+  total: number
+  abiertos: number
+  ultimo: string
 }
 
 export async function resumenMesas(): Promise<ResumenMesa[]> {

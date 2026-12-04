@@ -5,14 +5,12 @@ import Link from 'next/link'
 import { labelTamano, type Tamano } from '@/lib/catalogo'
 import { pesos } from '@/lib/formato'
 import {
-  agregadosCaja,
-  defAgregado,
   GRUPOS_AGREGADO,
   precioMods,
   type AgregadoDef,
   type ModLinea,
-} from '@/lib/mock/agregados'
-import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
+} from '@/lib/armado'
+import type { CapaVisual, LineaReceta } from '@/lib/armado'
 import { CapaFila } from '@/components/CapasIngredientes'
 import { Modal } from '@/components/ui'
 import { vistaHamburguesa, type PiezaVista } from '@/lib/vista-armado'
@@ -45,7 +43,7 @@ export default function EditorHamburguesa({
 }: {
   producto: ProductoCaja
   tamano: Tamano
-  receta: LineaRecetaMock[]
+  receta: LineaReceta[]
   inicial?: ModLinea[]
   onClose: () => void
   onConfirm: (mods: ModLinea[]) => void
@@ -84,8 +82,8 @@ export default function EditorHamburguesa({
       .map(m => ({ insumo_id: m.insumo_id, cobrar: m.cobrar })),
   )
   const [pestania, setPestania] = useState<'base' | AgregadoDef['grupo']>('base')
-  const disponibles = agregados ?? agregadosCaja()
-  const defDe = (id: string) => disponibles.find(a => a.id === id) ?? defAgregado(id)
+  const disponibles = agregados ?? []
+  const defDe = (id: string) => disponibles.find(a => a.id === id) ?? null
 
   const mods: ModLinea[] = useMemo(() => {
     const out: ModLinea[] = []

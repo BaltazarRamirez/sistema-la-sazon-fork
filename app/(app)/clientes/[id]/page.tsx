@@ -2,8 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CANALES, ESTADO_COLOR, ESTADO_LABEL, labelTamano } from '@/lib/catalogo'
 import { fecha, fechaHora, haceCuanto, linkWhatsApp, num, pesos } from '@/lib/formato'
-import { getClienteDetalle } from '@/lib/mock/clientes'
-import { MOCK_FIDELIDAD_CONFIG, MOCK_FIDELIDAD_PRODUCTOS } from '@/lib/mock/fidelizacion'
+import { datosPremio, getClienteDetalle } from '@/lib/datos/clientes'
 import KpiCard from '@/components/KpiCard'
 import { Barra } from '@/components/ui'
 import FichaCliente from '@/components/FichaCliente'
@@ -12,7 +11,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function ClientePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const data = getClienteDetalle(id)
+  const [data, premio] = await Promise.all([getClienteDetalle(id), datosPremio()])
   if (!data) notFound()
 
   const { cliente, stats, favoritos, cupones, ventas } = data
@@ -21,7 +20,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
     ? (new Date(stats.ultima).getTime() - new Date(stats.primera).getTime()) / 86400000 / (compras - 1)
     : null
   const falta = cliente.compras_necesarias - cliente.compras_en_ciclo
-  const dormido = stats.ultima ? (Date.now() - new Date(stats.ultima).getTime()) / 86400000 >= 14 : false
+  const dormido = stats.dias_sin_venir != null && stats.dias_sin_venir >= 14
   const waVolve = linkWhatsApp(
     cliente.telefono,
     `¡Hola${cliente.nombre ? ' ' + cliente.nombre.split(' ')[0] : ''}! Te extrañamos en La Sazón 🍔 ¿Pedimos algo rico hoy?`,
@@ -96,8 +95,8 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
           <FichaCliente
             cliente={cliente}
             cupones={cupones}
-            productos={MOCK_FIDELIDAD_PRODUCTOS}
-            plantilla={MOCK_FIDELIDAD_CONFIG.mensaje}
+            productos={premio.productos}
+            plantilla={premio.plantilla}
           />
         </div>
       </div>
@@ -105,7 +104,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
       <div className="card">
         <div className="card-head"><h2 className="h2">Historial de compras</h2></div>
         {ventas.length === 0 ? (
-          <p className="px-6 py-6 sub">Todavía no compró en el preview (o no hay ventas ligadas).</p>
+          <p className="px-6 py-6 sub">Todavía no tiene compras registradas.</p>
         ) : (
           <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
             <table className="tabla">

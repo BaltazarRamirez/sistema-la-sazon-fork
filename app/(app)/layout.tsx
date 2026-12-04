@@ -7,12 +7,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const fila = await q1<{ stock_bajo: number; compras: number; ventas: number }>(`
     select
       (select count(*) from insumos where activo and stock_actual <= stock_minimo) as stock_bajo,
-      (select count(*) from compras where estado <> 'cancelada' and not pagada) as compras,
+      (select count(*) from compras where estado = 'recibida' and not pagada) as compras,
       (select count(*) from pedidos where estado in ('pendiente','en_preparacion','en_camino')) as ventas
   `)
   const contadores = {
     stockBajo: Number(fila?.stock_bajo ?? 0),
-    comprasPorRecibir: Number(fila?.compras ?? 0),
+    comprasSinPagar: Number(fila?.compras ?? 0),
     ventasEnCurso: Number(fila?.ventas ?? 0),
   }
 

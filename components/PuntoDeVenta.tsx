@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { agregarLineaTicket, cambiarLineaTicket, registrarVentaDesdeForm, vaciarTicket } from '@/app/actions/ventas'
 import type { LineaTicket, VistaLinea } from '@/lib/ticket-caja'
+import type { ClienteCaja } from '@/app/actions/ventas'
 import {
   CANALES, CATEGORIAS, MEDIOS_PAGO, MODALIDADES, ORDEN_CATEGORIAS, ESTADO_LABEL,
   labelTamano, precioDe, tamanosDe, type Tamano,
@@ -13,8 +14,8 @@ import { MensajeError } from '@/components/ui'
 import EditorHamburguesa from '@/components/EditorHamburguesa'
 import EditorPizzita from '@/components/EditorPizzita'
 import ClienteCajaSelector from '@/components/ClienteCajaSelector'
-import type { AgregadoDef, ModLinea } from '@/lib/mock/agregados'
-import type { LineaRecetaMock } from '@/lib/mock/menu'
+import type { AgregadoDef, ModLinea } from '@/lib/armado'
+import type { LineaReceta } from '@/lib/armado'
 
 export interface ProductoCaja {
   id: string
@@ -41,11 +42,12 @@ export default function PuntoDeVenta({
   lineasTicket = [],
   reemplazar,
   errorInicial = null,
+  clienteInicial = null,
 }: {
   productos: ProductoCaja[]
   alcance: Alcance
   fidelidad: { activo: boolean; compras_necesarias: number; mensaje: string | null }
-  recetas: Record<string, LineaRecetaMock[]>
+  recetas: Record<string, LineaReceta[]>
   agregadosHamburguesa?: AgregadoDef[]
   agregadosPizzita?: AgregadoDef[]
   categoriaInicial?: string
@@ -54,6 +56,7 @@ export default function PuntoDeVenta({
   lineasTicket?: LineaTicket[]
   reemplazar?: number
   errorInicial?: string | null
+  clienteInicial?: ClienteCaja | null
 }) {
   const categorias = ORDEN_CATEGORIAS.filter(c => productos.some(p => p.categoria === c))
     .concat([...new Set(productos.map(p => p.categoria))].filter(c => !ORDEN_CATEGORIAS.includes(c)))
@@ -219,7 +222,7 @@ export default function PuntoDeVenta({
 
           <form action={registrarVentaDesdeForm} className="border-t border-[var(--paper-line)] pt-4 space-y-3">
             <input type="hidden" name="cat" value={categoria} />
-            <ClienteCajaSelector fidelidad={fidelidad} />
+            <ClienteCajaSelector fidelidad={fidelidad} inicial={clienteInicial} />
             <div>
               <p className="label">Canal</p>
               <select name="canal" defaultValue="mostrador" className="input input-sm">

@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { cambiarEstadoVenta } from '@/app/actions/ventas'
 import { CANALES, ESTADO_COLOR, ESTADO_LABEL, ESTADOS_VENTA, MEDIOS_PAGO, MODALIDADES, labelTamano } from '@/lib/catalogo'
 import { fechaHora, linkWhatsApp, pesos } from '@/lib/formato'
-import { labelAvanzar, siguienteEstado } from '@/lib/mock/ventas'
+import { labelAvanzar, siguienteEstado } from '@/lib/estados-venta'
 import ConfirmModal from '@/components/ConfirmModal'
 
 export interface VentaFila {

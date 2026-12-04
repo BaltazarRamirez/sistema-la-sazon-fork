@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { cambiarEstadoVenta } from '@/app/actions/ventas'
 import { CANALES, ESTADO_COLOR, ESTADO_LABEL, MODALIDADES, labelTamano } from '@/lib/catalogo'
 import { duracionHoras, fechaHora, linkWhatsApp, pesos } from '@/lib/formato'
-import { COLUMNAS_COLA, labelAvanzar, siguienteEstado } from '@/lib/mock/ventas'
+import { COLUMNAS_COLA, labelAvanzar, siguienteEstado } from '@/lib/estados-venta'
 import type { VentaFila } from '@/components/ListaVentas'
 
 export default function ColaVentas({ ventas: inicial }: { ventas: VentaFila[] }) {

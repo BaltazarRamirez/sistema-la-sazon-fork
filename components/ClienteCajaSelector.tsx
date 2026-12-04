@@ -10,11 +10,17 @@ import { describirPremio } from '@/lib/premios'
  * Busca por WhatsApp o nombre; al elegir uno muestra su avance al premio y sus cupones
  * disponibles para aplicarlos (input cupon_id). Si no existe, se crea al registrar.
  */
-export default function ClienteCajaSelector({ fidelidad }: { fidelidad: { activo: boolean; compras_necesarias: number } }) {
-  const [telefono, setTelefono] = useState('')
-  const [nombre, setNombre] = useState('')
+export default function ClienteCajaSelector({
+  fidelidad,
+  inicial = null,
+}: {
+  fidelidad: { activo: boolean; compras_necesarias: number }
+  inicial?: ClienteCaja | null
+}) {
+  const [telefono, setTelefono] = useState(inicial?.telefono ?? '')
+  const [nombre, setNombre] = useState(inicial?.nombre ?? '')
   const [resultados, setResultados] = useState<ClienteCaja[]>([])
-  const [cliente, setCliente] = useState<ClienteCaja | null>(null)
+  const [cliente, setCliente] = useState<ClienteCaja | null>(inicial)
   const [cuponId, setCuponId] = useState('')
 
   const texto = cliente ? '' : (telefono.trim().length >= 3 ? telefono : nombre).trim()

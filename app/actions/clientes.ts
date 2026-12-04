@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { verifySession } from '@/lib/dal'
 import { mensajeError, tx } from '@/lib/db'
 import { TAMANOS } from '@/lib/catalogo'
+import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
 
 type Resultado = { ok?: true; error?: string; id?: string; codigo?: string }
 
@@ -16,8 +17,8 @@ export interface DatosCliente {
 
 export async function guardarCliente(d: DatosCliente, id?: string): Promise<Resultado> {
   await verifySession()
-  const telefono = d.telefono.trim()
-  if (telefono.replace(/\D/g, '').length < 6) return { error: 'Cargá un WhatsApp válido.' }
+  if (!telefonoValido(d.telefono)) return { error: 'Cargá el WhatsApp con código de área (ej. 381 512 3456).' }
+  const telefono = normalizarTelefono(d.telefono) ?? ''
   try {
     const nuevoId = await tx(async c => {
       if (id) {

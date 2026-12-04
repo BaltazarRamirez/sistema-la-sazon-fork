@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { guardarRecetaDesdeForm, sacarComponenteDesdeForm, sumarComponenteDesdeForm } from '@/app/actions/menu'
 import { labelTamano, precioDe, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { cantidad, num, pesos } from '@/lib/formato'
-import { agregadosCaja, type AgregadoDef } from '@/lib/mock/agregados'
-import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
+import type { AgregadoDef } from '@/lib/armado'
+import type { CapaVisual, LineaReceta } from '@/lib/armado'
 import { CapaFila } from '@/components/CapasIngredientes'
 import { colorMargen, type ProductoMenu } from '@/components/TablaMenu'
 import { MensajeError } from '@/components/ui'
@@ -21,7 +21,7 @@ type InsumoInfo = {
 
 const FIJOS_CAPA = new Set<CapaVisual>(['pan_arriba', 'pan_abajo', 'carne', 'caja', 'masa'])
 
-function cantDe(l: LineaRecetaMock, t: Tamano) {
+function cantDe(l: LineaReceta, t: Tamano) {
   return t === 'simple' ? l.cant_simple : t === 'doble' ? l.cant_doble : l.cant_triple
 }
 
@@ -43,13 +43,13 @@ function puesto(orden: readonly string[], capa: string) {
   return i === -1 ? 80 : i
 }
 
-type CapaVista = { key: string; capa: CapaVisual; etiqueta: string; linea: LineaRecetaMock; idxReceta: number }
+type CapaVista = { key: string; capa: CapaVisual; etiqueta: string; linea: LineaReceta; idxReceta: number }
 
-function capaVista(linea: LineaRecetaMock, idx: number, capa: CapaVisual, etiqueta: string, v = 0): CapaVista {
+function capaVista(linea: LineaReceta, idx: number, capa: CapaVisual, etiqueta: string, v = 0): CapaVista {
   return { key: `${capa}-${linea.insumo_id}-${idx}-${v}`, capa, etiqueta, linea, idxReceta: idx }
 }
 
-function capasParaTamano(receta: LineaRecetaMock[], tamano: Tamano, esPizza: boolean): CapaVista[] {
+function capasParaTamano(receta: LineaReceta[], tamano: Tamano, esPizza: boolean): CapaVista[] {
   const items = receta
     .map((linea, idx) => ({ linea, idx }))
     .filter(({ linea }) => linea.capa !== 'caja' && cantDe(linea, tamano) > 0)
@@ -101,7 +101,7 @@ export default function HamburguesaArmada({
   errorInicial = '',
 }: {
   producto: ProductoMenu
-  receta: LineaRecetaMock[]
+  receta: LineaReceta[]
   insumos: InsumoInfo[]
   extras?: AgregadoDef[]
   tamanoInicial?: Tamano
@@ -144,7 +144,7 @@ export default function HamburguesaArmada({
   const precio = precioDe(producto, tamano) ?? 0
   const margen = precio > 0 ? ((precio - costoTotal) / precio) * 100 : 0
 
-  const catalogoExtras = extras ?? agregadosCaja()
+  const catalogoExtras = extras ?? []
   const yaEnReceta = new Set(receta.map(l => l.insumo_id))
   const paraAgregar = catalogoExtras.filter(a => !yaEnReceta.has(a.id))
   const idsExtra = new Set(catalogoExtras.map(a => a.id))

@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { CANALES, ESTADO_COLOR, ESTADO_LABEL, MEDIOS_PAGO, MODALIDADES, labelCategoria } from '@/lib/catalogo'
 import { cantidad, haceCuanto, num, pesos, ZONA_AR } from '@/lib/formato'
 import { PERIODOS, medianocheAR, parsePeriodo } from '@/lib/periodo'
-import { getMockDashboard } from '@/lib/mock/dashboard'
+import { getDashboard } from '@/lib/datos/dashboard'
 import KpiCard from '@/components/KpiCard'
 import DonutChart from '@/components/DonutChart'
 import InsightsSemana from '@/components/InsightsSemana'
@@ -42,7 +42,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const diasSerie = 7
   const inicioSerie = medianocheAR(diasSerie - 1)
 
-  const { kpis, serie, productos, canales, enCurso, stockCritico, alertas } = getMockDashboard(periodo)
+  const { kpis, serie, productos, canales, enCurso, stockCritico, alertas } = await getDashboard(periodo)
 
   const porDia = new Map(serie.map(s => [s.dia, s]))
   const dias7 = Array.from({ length: diasSerie }, (_, k) => {

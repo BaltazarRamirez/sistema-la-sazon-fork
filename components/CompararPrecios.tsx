@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { fecha, num, pesos } from '@/lib/formato'
-import type { PrecioComparar } from '@/lib/mock/proveedores'
+import type { PrecioComparar } from '@/lib/tipos-proveedores'
 
 type Ahorro = { insumo: string; proveedor_mejor: string; ahorro: number }
 

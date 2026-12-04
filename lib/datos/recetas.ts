@@ -1,6 +1,6 @@
 import 'server-only'
 import { q } from '@/lib/db'
-import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
+import type { CapaVisual, LineaReceta } from '@/lib/armado'
 
 /** La capa es solo el dibujo del armado. El nombre y la cantidad salen de la base. */
 export function capaDe(nombre: string): CapaVisual {
@@ -39,7 +39,7 @@ export function capaDe(nombre: string): CapaVisual {
   return 'cebolla'
 }
 
-export async function recetasCaja(): Promise<Record<string, LineaRecetaMock[]>> {
+export async function recetasCaja(): Promise<Record<string, LineaReceta[]>> {
   const filas = await q<{
     producto_id: string
     insumo_id: string
@@ -57,10 +57,10 @@ export async function recetasCaja(): Promise<Record<string, LineaRecetaMock[]>> 
       order by p.nombre, i.nombre`,
   )
 
-  const porProducto: Record<string, LineaRecetaMock[]> = {}
+  const porProducto: Record<string, LineaReceta[]> = {}
   for (const f of filas) {
     const capa = capaDe(f.nombre)
-    const linea: LineaRecetaMock = {
+    const linea: LineaReceta = {
       insumo_id: f.insumo_id,
       capa,
       etiqueta: f.nombre,

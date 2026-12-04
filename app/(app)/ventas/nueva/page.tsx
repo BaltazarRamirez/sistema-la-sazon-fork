@@ -5,13 +5,14 @@ import { recetasCaja } from '@/lib/datos/recetas'
 import { datosCaja } from '@/lib/datos/ventas'
 import { listarProduccion } from '@/lib/datos/stock'
 import { leerTicket, resolverTicket } from '@/lib/ticket-caja'
+import { clienteCajaPorId } from '@/app/actions/ventas'
 
 export const dynamic = 'force-dynamic'
 
 export default async function NuevaVentaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cat?: string; armar?: string; tamano?: string; reemplazar?: string; error?: string }>
+  searchParams: Promise<{ cat?: string; armar?: string; tamano?: string; reemplazar?: string; error?: string; cliente?: string }>
 }) {
   const sp = await searchParams
   const [{ productos, fidelidad }, produccion, recetas, agregadosHamburguesa, agregadosPizzita] = await Promise.all([
@@ -32,6 +33,7 @@ export default async function NuevaVentaPage({
   const tamano = (TAMANOS as string[]).includes(sp.tamano ?? '') ? sp.tamano as Tamano : 'simple'
   const lineasTicket = await leerTicket()
   const { vista } = await resolverTicket(lineasTicket)
+  const clienteInicial = sp.cliente ? await clienteCajaPorId(sp.cliente) : null
   const reemplazar = Number.isInteger(Number(sp.reemplazar)) ? Number(sp.reemplazar) : undefined
 
   return (
@@ -53,6 +55,7 @@ export default async function NuevaVentaPage({
         lineasTicket={lineasTicket}
         reemplazar={reemplazar}
         errorInicial={sp.error}
+        clienteInicial={clienteInicial}
       />
       <script dangerouslySetInnerHTML={{ __html: `
 (function () {

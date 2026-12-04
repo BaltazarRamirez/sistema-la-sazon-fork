@@ -7,7 +7,7 @@ import {
   CAPAS_PARA_AGREGADO,
   GRUPOS_AGREGADO,
   type AgregadoDef,
-} from '@/lib/mock/agregados'
+} from '@/lib/armado'
 import { pesos } from '@/lib/formato'
 import { Campo, MensajeError } from '@/components/ui'
 

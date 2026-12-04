@@ -1,7 +1,6 @@
 import 'server-only'
 import { q, q1 } from '@/lib/db'
-import type { AgregadoDef } from '@/lib/mock/agregados'
-import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
+import type { AgregadoDef, CapaVisual, LineaReceta, PromoItem } from '@/lib/armado'
 import type { ProductoMenu } from '@/components/TablaMenu'
 import { capaDe } from '@/lib/datos/recetas'
 
@@ -51,7 +50,7 @@ export async function getProductoMenu(id: string): Promise<ProductoMenu | null> 
   )
 }
 
-export async function recetaDeProducto(id: string): Promise<LineaRecetaMock[]> {
+export async function recetaDeProducto(id: string): Promise<LineaReceta[]> {
   const filas = await q<{
     insumo_id: string
     nombre: string
@@ -124,4 +123,22 @@ export async function listarAgregados(para?: 'hamburguesa' | 'pizzita', incluirI
     cantidad: Number(f.cantidad),
     unidad: f.unidad,
   }))
+}
+
+/** Productos que incluye una promo, en orden. */
+export async function itemsPromo(promoId: string): Promise<PromoItem[]> {
+  return q<PromoItem>(
+    `select producto_id, tamano, cantidad from promo_items where promo_id = $1 order by orden, id`,
+    [promoId],
+  )
+}
+
+/** Todas las promos con lo que incluyen: promo_id → ítems. */
+export async function itemsPromos(): Promise<Record<string, PromoItem[]>> {
+  const filas = await q<PromoItem & { promo_id: string }>(
+    `select promo_id, producto_id, tamano, cantidad from promo_items order by promo_id, orden, id`,
+  )
+  const out: Record<string, PromoItem[]> = {}
+  for (const { promo_id, ...it } of filas) (out[promo_id] ??= []).push(it)
+  return out
 }

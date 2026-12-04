@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { guardarPromo } from '@/app/actions/menu'
 import { labelTamano, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { pesos } from '@/lib/formato'
-import type { PromoItem } from '@/lib/mock/promos'
+import type { PromoItem } from '@/lib/armado'
 import type { ProductoMenu } from '@/components/TablaMenu'
 import { MensajeError } from '@/components/ui'
 

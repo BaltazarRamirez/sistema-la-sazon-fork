@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { ESTADO_COLOR, ESTADO_LABEL, labelTamano } from '@/lib/catalogo'
 import { fechaHora, pesos } from '@/lib/formato'
-import type { ResumenMesa } from '@/lib/mock/ventas'
+import type { ResumenMesa } from '@/lib/datos/ventas'
 
 function qrUrl(data: string) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data=${encodeURIComponent(data)}`

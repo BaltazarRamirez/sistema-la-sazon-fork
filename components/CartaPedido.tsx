@@ -6,16 +6,14 @@ import { crearPedidoCarta } from '@/app/actions/carta'
 import { CATEGORIAS, labelTamano, precioDe, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { pesos } from '@/lib/formato'
 import { vistaHamburguesa, vistaPizza, type PiezaVista } from '@/lib/vista-armado'
-import { imagenCarta } from '@/lib/mock/carta-imagenes'
-import { precioMods, resumenMods, type AgregadoDef, type ModLinea } from '@/lib/mock/agregados'
-import { detallePromo } from '@/lib/mock/promos'
-import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
+import { imagenCarta } from '@/lib/carta-imagenes'
+import { precioMods, resumenMods, type AgregadoDef, type ModLinea } from '@/lib/armado'
+import type { CapaVisual, LineaReceta, PromoItem } from '@/lib/armado'
 import type { ProductoMenu } from '@/components/TablaMenu'
 import { CapaFila, labelCapa } from '@/components/CapasIngredientes'
 import CartaNav from '@/components/CartaNav'
 import EditorHamburguesa from '@/components/EditorHamburguesa'
 import EditorPizzita from '@/components/EditorPizzita'
-import PromoArmar from '@/components/PromoArmar'
 
 function esEditableCarta(categoria: string) {
   return categoria === 'hamburguesa' || categoria === 'pizzita'
@@ -36,12 +34,10 @@ type Linea = {
   mods: ModLinea[]
   mods_resumen: string
   extra: number
-  precio_override?: number | null
-  promo_nombre?: string | null
 }
 
 /** Dibujo del armado, en el mismo orden que la caja (pan, toppings, medallones, salsas, base). */
-function capasPreview(receta: LineaRecetaMock[], tamano: Tamano, categoria: string): { capa: CapaVisual; etiqueta: string }[] {
+function capasPreview(receta: LineaReceta[], tamano: Tamano, categoria: string): { capa: CapaVisual; etiqueta: string }[] {
   const piezas: PiezaVista[] = []
   for (const l of receta) {
     const cant = tamano === 'triple' ? l.cant_triple : tamano === 'doble' ? l.cant_doble : l.cant_simple
@@ -58,6 +54,7 @@ export default function CartaPedido({
   tokenMesa = null,
   whatsappConfigurado = true,
   recetas,
+  promos = {},
   agregadosHamburguesa,
   agregadosPizzita,
   totalMesa = 0,
@@ -69,7 +66,9 @@ export default function CartaPedido({
   tokenMesa?: string | null
   /** Sin WhatsApp del local configurado no se pueden tomar pedidos por WhatsApp. */
   whatsappConfigurado?: boolean
-  recetas: Record<string, LineaRecetaMock[]>
+  recetas: Record<string, LineaReceta[]>
+  /** Lo que incluye cada promo (se vende como una sola línea a su precio). */
+  promos?: Record<string, PromoItem[]>
   agregadosHamburguesa?: AgregadoDef[]
   agregadosPizzita?: AgregadoDef[]
   /** Lo que la mesa ya pidió antes (para mostrar la cuenta acumulada). */
@@ -82,7 +81,6 @@ export default function CartaPedido({
   const [detalle, setDetalle] = useState<ProductoMenu | null>(null)
   const [tamanoDet, setTamanoDet] = useState<Tamano>('simple')
   const [editando, setEditando] = useState<{ producto: ProductoMenu; tamano: Tamano; inicial?: ModLinea[]; key?: string } | null>(null)
-  const [armarPromo, setArmarPromo] = useState<ProductoMenu | null>(null)
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [direccion, setDireccion] = useState('')
@@ -140,20 +138,13 @@ export default function CartaPedido({
     // Misma clave = mismo producto armado igual: se suma la cantidad en vez de repetir la fila.
     const key = linea.key ?? `${linea.producto_id}-${linea.tamano}-${keyMods(linea.mods)}`
     setCarrito(prev => {
-      if (!linea.promo_nombre) {
-        const hit = prev.find(l => l.key === key)
-        if (hit) return prev.map(l => (l.key === key ? { ...l, cantidad: Math.min(99, l.cantidad + 1) } : l))
-      }
+      const hit = prev.find(l => l.key === key)
+      if (hit) return prev.map(l => (l.key === key ? { ...l, cantidad: Math.min(99, l.cantidad + 1) } : l))
       return [...prev, { ...linea, key }]
     })
   }
 
   function agregar(p: ProductoMenu, tamano: Tamano, mods: ModLinea[] = []) {
-    if (p.categoria === 'promo') {
-      setDetalle(null)
-      setArmarPromo(p)
-      return
-    }
     const precioBase = precioDe(p, tamano)
     if (precioBase == null) return
     const extra = precioMods(mods)
@@ -247,7 +238,7 @@ export default function CartaPedido({
   const catActiva = categorias.includes(filtro) ? filtro : (categorias[0] ?? '')
   const itemsFiltro = productos.filter(p => p.categoria === catActiva)
   const esDestacado = esDestacadoCat(catActiva)
-  const promoDet = detalle && detalle.categoria === 'promo' ? detallePromo(detalle.id) : null
+  const promoDet = detalle && detalle.categoria === 'promo' ? (promos[detalle.id] ?? []) : null
 
   return (
     <>
@@ -272,9 +263,9 @@ export default function CartaPedido({
               const desde = Math.min(...tamanos.map(t => precioDe(p, t)!))
 
                   if (esDestacado) {
-                    const promo = p.categoria === 'promo' ? detallePromo(p.id) : null
+                    const promo = p.categoria === 'promo' ? promos[p.id] : null
                     const promoNombres = promo
-                      ? promo.items
+                      ? promo
                         .map(it => productos.find(x => x.id === it.producto_id)?.nombre)
                         .filter(Boolean)
                         .join(' · ')
@@ -398,11 +389,11 @@ export default function CartaPedido({
                 <p className="text-sm text-[var(--ink-soft)] leading-relaxed">{detalle.descripcion}</p>
               )}
 
-              {promoDet && (
+              {promoDet && promoDet.length > 0 && (
                 <div className="rounded-xl border border-[var(--gold)]/25 bg-[var(--gold)]/8 px-4 py-3 space-y-2.5">
                   <p className="eyebrow text-[var(--gold)]">Lo que incluye</p>
                   <ul className="space-y-2">
-                    {promoDet.items.map((it, i) => {
+                    {promoDet.map((it, i) => {
                       const p = productos.find(x => x.id === it.producto_id)
                       if (!p) return null
                       return (
@@ -422,7 +413,7 @@ export default function CartaPedido({
                     })}
                   </ul>
                   <p className="text-xs text-[var(--ink-soft)]">
-                    Al pedirla armás cada producto (sin / extras en burgers y pizzas). Total fijo {pesos(detalle.precio_simple)}.
+                    Va armada como en la carta. Precio de la promo: {pesos(detalle.precio_simple)}.
                   </p>
                 </div>
               )}
@@ -486,7 +477,7 @@ export default function CartaPedido({
                   className="btn btn-ember w-full py-3 text-base"
                 >
                   {detalle.categoria === 'promo'
-                    ? `Armar promo · ${pesos(detalle.precio_simple)}`
+                    ? `Agregar promo · ${pesos(detalle.precio_simple)}`
                     : esEditableCarta(detalle.categoria)
                       ? `Agregar así · ${pesos(precioDe(detalle, tamanoDet)!)}`
                       : `Agregar · ${pesos(precioDe(detalle, tamanoDet)!)}`}
@@ -495,26 +486,6 @@ export default function CartaPedido({
             </div>
           </div>
         </div>
-      )}
-
-      {armarPromo && (
-        <PromoArmar
-          promo={armarPromo}
-          productos={productos}
-          recetas={recetas}
-          onClose={() => setArmarPromo(null)}
-          onDone={lineas => {
-            for (const l of lineas) {
-              pushLinea({
-                ...l,
-                key: `promo-${armarPromo.id}-${l.producto_id}-${keyMods(l.mods)}-${Math.random().toString(36).slice(2, 7)}`,
-              })
-            }
-            avisar(`${armarPromo.nombre} agregada al carrito`)
-            setArmarPromo(null)
-            setError(null)
-          }}
-        />
       )}
 
       {editando && editando.producto.categoria === 'hamburguesa' && (
@@ -621,13 +592,10 @@ export default function CartaPedido({
                           <p className="text-[11px] text-[var(--ink-soft)]">
                             {labelTamano(l.categoria, l.tamano)} · {pesos(l.precio)}
                           </p>
-                          {l.promo_nombre && (
-                            <p className="text-[11px] text-[var(--ember)] mt-0.5">Promo · {l.promo_nombre}</p>
-                          )}
                           {l.mods_resumen && (
                             <p className="text-[11px] text-[var(--gold)] mt-0.5 break-words">{l.mods_resumen}</p>
                           )}
-                          {prod && esEditableCarta(l.categoria) && !l.promo_nombre && (
+                          {prod && esEditableCarta(l.categoria) && (
                             <button
                               type="button"
                               className="text-[11px] link mt-1"

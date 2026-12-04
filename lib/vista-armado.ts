@@ -1,5 +1,5 @@
 import type { Tamano } from '@/lib/catalogo'
-import type { CapaVisual } from '@/lib/mock/menu'
+import type { CapaVisual } from '@/lib/armado'
 
 /** De arriba hacia abajo, igual que el armado de la receta. */
 const ARRIBA: CapaVisual[] = [

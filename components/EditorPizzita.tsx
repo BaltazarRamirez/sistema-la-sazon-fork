@@ -9,9 +9,8 @@ import {
   precioMods,
   type AgregadoDef,
   type ModLinea,
-} from '@/lib/mock/agregados'
-import { agregadosPizza, defAgregadoPizza } from '@/lib/mock/agregados-pizza'
-import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
+} from '@/lib/armado'
+import type { CapaVisual, LineaReceta } from '@/lib/armado'
 import { CapaFila } from '@/components/CapasIngredientes'
 import { Modal } from '@/components/ui'
 import { vistaPizza, type PiezaVista } from '@/lib/vista-armado'
@@ -43,7 +42,7 @@ export default function EditorPizzita({
 }: {
   producto: ProductoCaja
   tamano: Tamano
-  receta: LineaRecetaMock[]
+  receta: LineaReceta[]
   inicial?: ModLinea[]
   onClose: () => void
   onConfirm: (mods: ModLinea[]) => void
@@ -80,8 +79,8 @@ export default function EditorPizzita({
       .map(m => ({ insumo_id: m.insumo_id, cobrar: m.cobrar })),
   )
   const [pestania, setPestania] = useState<'base' | AgregadoDef['grupo']>('base')
-  const disponibles = agregados ?? agregadosPizza()
-  const defDe = (id: string) => disponibles.find(a => a.id === id) ?? defAgregadoPizza(id)
+  const disponibles = agregados ?? []
+  const defDe = (id: string) => disponibles.find(a => a.id === id) ?? null
 
   const mods: ModLinea[] = useMemo(() => {
     const out: ModLinea[] = []

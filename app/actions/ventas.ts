@@ -265,6 +265,22 @@ export interface ClienteCaja {
   }[]
 }
 
+const SELECT_CLIENTE_CAJA = `
+  select cl.id, cl.telefono, cl.nombre, cl.direccion_default,
+         v.compras_en_ciclo, v.compras_necesarias, v.programa_activo,
+         (select count(*) from pedidos p where p.cliente_id = cl.id and p.estado not in ('cancelado', 'pendiente'))::int as total_compras,
+         coalesce((
+           select json_agg(json_build_object(
+                    'id', cu.id, 'codigo', cu.codigo, 'tipo', cu.tipo, 'valor', cu.valor, 'tamano', cu.tamano,
+                    'vence_en', cu.vence_en, 'producto_id', cu.producto_id,
+                    'producto_nombre', p.nombre, 'producto_categoria', p.categoria)
+                  order by cu.creado_en)
+             from cupones cu left join productos p on p.id = cu.producto_id
+            where cu.cliente_id = cl.id and cu.estado = 'disponible' and (cu.vence_en is null or cu.vence_en > now())
+         ), '[]'::json) as cupones
+    from clientes cl
+    join v_progreso_fidelidad v on v.cliente_id = cl.id`
+
 export async function buscarClientes(texto: string): Promise<ClienteCaja[]> {
   await verifySession()
   const t = texto.trim()
@@ -272,26 +288,21 @@ export async function buscarClientes(texto: string): Promise<ClienteCaja[]> {
   const soloDigitos = t.replace(/\D/g, '')
 
   return q<ClienteCaja>(
-    `select cl.id, cl.telefono, cl.nombre, cl.direccion_default,
-            v.compras_en_ciclo, v.compras_necesarias, v.programa_activo,
-            (select count(*) from pedidos p where p.cliente_id = cl.id and p.estado <> 'cancelado')::int as total_compras,
-            coalesce((
-              select json_agg(json_build_object(
-                       'id', cu.id, 'codigo', cu.codigo, 'tipo', cu.tipo, 'valor', cu.valor, 'tamano', cu.tamano,
-                       'vence_en', cu.vence_en, 'producto_id', cu.producto_id,
-                       'producto_nombre', p.nombre, 'producto_categoria', p.categoria)
-                     order by cu.creado_en)
-                from cupones cu left join productos p on p.id = cu.producto_id
-               where cu.cliente_id = cl.id and cu.estado = 'disponible' and (cu.vence_en is null or cu.vence_en > now())
-            ), '[]'::json) as cupones
-       from clientes cl
-       join v_progreso_fidelidad v on v.cliente_id = cl.id
+    `${SELECT_CLIENTE_CAJA}
       where ($2 <> '' and regexp_replace(cl.telefono, '\\D', '', 'g') like '%' || $2 || '%')
          or cl.nombre ilike '%' || $1 || '%'
       order by cl.nombre nulls last
       limit 6`,
     [t, soloDigitos.length >= 3 ? soloDigitos : '']
   )
+}
+
+/** Cliente ya elegido (ej. "Nueva venta" desde su ficha). */
+export async function clienteCajaPorId(id: string): Promise<ClienteCaja | null> {
+  await verifySession()
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null
+  const r = await q<ClienteCaja>(`${SELECT_CLIENTE_CAJA} where cl.id = $1`, [id])
+  return r[0] ?? null
 }
 
 function volverCaja(cat: string, extra = '') {

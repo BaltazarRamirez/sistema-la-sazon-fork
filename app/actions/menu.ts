@@ -6,9 +6,8 @@ import { verifySession } from '@/lib/dal'
 import { CATEGORIAS, tamanosDe } from '@/lib/catalogo'
 import { capaDe } from '@/lib/datos/recetas'
 import { mensajeError, q, q1, tx } from '@/lib/db'
-import type { AgregadoDef } from '@/lib/mock/agregados'
-import { guardarPromoItemsMock, type PromoItem } from '@/lib/mock/promos'
-import type { CapaVisual } from '@/lib/mock/menu'
+import type { AgregadoDef, PromoItem } from '@/lib/armado'
+import type { CapaVisual } from '@/lib/armado'
 
 export interface DatosProducto {
   categoria: string
@@ -323,15 +322,39 @@ export async function toggleAgregadoDesdeForm(formData: FormData): Promise<void>
 }
 
 /** Preview mock: contenido de promo = productos del menú (no insumos). */
+class ErrorPromo extends Error {}
+
 export async function guardarPromo(promoId: string, items: PromoItem[]): Promise<Resultado> {
   await verifySession()
   if (!promoId) return { error: 'Promo inválida.' }
+  if (items.length > 20) return { error: 'Demasiados productos en la promo.' }
   for (const i of items) {
     if (!i.producto_id) return { error: 'Elegí un producto en cada fila.' }
-    if (!(i.cantidad > 0)) return { error: 'Las cantidades tienen que ser mayores a 0.' }
+    if (!Number.isInteger(i.cantidad) || i.cantidad < 1 || i.cantidad > 20) return { error: 'Las cantidades van de 1 a 20.' }
     if (!['simple', 'doble', 'triple'].includes(i.tamano)) return { error: 'Tamaño inválido.' }
   }
-  guardarPromoItemsMock(promoId, items)
+  try {
+    await tx(async c => {
+      const promo = await c.query(`select categoria from productos where id = $1 for update`, [promoId])
+      if (promo.rows[0]?.categoria !== 'promo') throw new ErrorPromo('No es una promo.')
+      if (items.length) {
+        const ok = await c.query(
+          `select id from productos where id = any($1::uuid[]) and categoria <> 'promo' and id <> $2`,
+          [[...new Set(items.map(i => i.producto_id))], promoId],
+        )
+        if (ok.rowCount !== new Set(items.map(i => i.producto_id)).size) throw new ErrorPromo('Un producto de la promo no es válido.')
+      }
+      await c.query(`delete from promo_items where promo_id = $1`, [promoId])
+      for (const [orden, i] of items.entries()) {
+        await c.query(
+          `insert into promo_items (promo_id, producto_id, tamano, cantidad, orden) values ($1, $2, $3, $4, $5)`,
+          [promoId, i.producto_id, i.tamano, i.cantidad, orden],
+        )
+      }
+    })
+  } catch (err) {
+    return { error: err instanceof ErrorPromo ? err.message : mensajeError(err) }
+  }
   revalidatePath('/', 'layout')
   return { ok: true }
 }

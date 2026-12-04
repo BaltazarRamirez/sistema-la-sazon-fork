@@ -1,8 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { labelCategoria, TAMANOS, type Tamano } from '@/lib/catalogo'
-import { getProductoMenu, listarAgregados, listarInsumosMenu, listarProductosMenu, recetaDeProducto } from '@/lib/datos/menu'
-import { detallePromo } from '@/lib/mock/promos'
+import { getProductoMenu, itemsPromo, listarAgregados, listarInsumosMenu, listarProductosMenu, recetaDeProducto } from '@/lib/datos/menu'
 import HamburguesaArmada from '@/components/HamburguesaArmada'
 import EditorPromo from '@/components/EditorPromo'
 
@@ -29,7 +28,7 @@ export default async function RecetaPage({
     .slice(0, 8)
 
   if (producto.categoria === 'promo') {
-    const det = detallePromo(id)
+    const itemsInicial = await itemsPromo(id)
     const catalogo = todos.map(p => ({
       id: p.id,
       categoria: p.categoria,
@@ -61,7 +60,7 @@ export default async function RecetaPage({
 
         <EditorPromo
           promo={catalogo.find(p => p.id === producto.id)!}
-          itemsInicial={det?.items ?? []}
+          itemsInicial={itemsInicial}
           catalogo={catalogo}
         />
 
