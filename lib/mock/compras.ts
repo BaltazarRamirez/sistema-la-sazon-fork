@@ -120,12 +120,24 @@ export function getDatosFormCompra(): DatosFormCompra {
   }
 }
 
+function esDemorada(c: { estado: string }) {
+  return c.estado === 'pedida'
+}
+
+function esNoPagada(c: { estado: string; pagada: boolean }) {
+  return c.estado === 'recibida' && !c.pagada
+}
+
 export function filtrarCompras(filtro: string) {
   const todas = getCompras()
-  if (filtro === 'por_recibir') return todas.filter(c => c.estado === 'pedida')
-  if (filtro === 'sin_pagar') return todas.filter(c => c.estado === 'recibida' && !c.pagada)
-  // Últimas: pedidas primero, después por fecha
-  return [...todas].sort((a, b) => {
+  const demorado = filtro === 'demorado' || filtro === 'por_recibir'
+  const noPagado = filtro === 'no_pagado' || filtro === 'sin_pagar'
+  const lista = todas.filter(c => {
+    if (demorado) return esDemorada(c)
+    if (noPagado) return esNoPagada(c)
+    return esDemorada(c) || esNoPagada(c)
+  })
+  return lista.sort((a, b) => {
     if (a.estado === 'pedida' && b.estado !== 'pedida') return -1
     if (b.estado === 'pedida' && a.estado !== 'pedida') return 1
     return new Date(b.pedida_en).getTime() - new Date(a.pedida_en).getTime()
@@ -148,6 +160,7 @@ export function getComprasKpis() {
     por_recibir: pedidas.length,
     por_recibir_monto: pedidas.reduce((a, c) => a + c.total, 0),
     atrasadas: atrasadas.length,
+    no_pagado: sinPagar.length,
     deuda: sinPagar.reduce((a, c) => a + c.total, 0),
     proveedores_deuda: new Set(sinPagar.map(c => c.proveedor_id)).size,
   }

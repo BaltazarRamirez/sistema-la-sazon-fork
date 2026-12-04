@@ -23,7 +23,7 @@ const SEED: VentaFila[] = [
     ],
   },
   {
-    id: 'ven-1843', numero: 1843, estado: 'confirmado', canal: 'mostrador', modalidad: 'take_away', medio_pago: 'efectivo',
+    id: 'ven-1843', numero: 1843, estado: 'en_preparacion', canal: 'mostrador', modalidad: 'take_away', medio_pago: 'efectivo',
     subtotal: 12400, descuento: 0, total: 12400, notas: null, direccion_entrega: null, creado_en: isoHace(12),
     cliente_id: 'cli-01', cliente_nombre: 'Martina Gómez', cliente_telefono: '+5493815000001', cupon_codigo: null, costo: 3600,
     items: [{ nombre: 'Bacon Cheese', categoria: 'hamburguesa', tamano: 'simple', cantidad: 1, precio: 12000, regalo: false }],
@@ -74,7 +74,7 @@ const SEED: VentaFila[] = [
     ],
   },
   {
-    id: 'ven-1849', numero: 1849, estado: 'confirmado', canal: 'mostrador', modalidad: 'salon', medio_pago: 'transferencia',
+    id: 'ven-1849', numero: 1849, estado: 'en_preparacion', canal: 'mostrador', modalidad: 'salon', medio_pago: 'transferencia',
     subtotal: 14000, descuento: 0, total: 14000, notas: 'Pedido desde carta · mesa 7', direccion_entrega: null, creado_en: isoHace(25),
     cliente_id: null, cliente_nombre: 'Mesa 7', cliente_telefono: null, cupon_codigo: null, mesa: 7, costo: 4600,
     items: [
@@ -145,9 +145,9 @@ export function getVentas() {
   return store().ventas
 }
 
+/** Pendiente → cocina → (delivery) → entregado. */
 export function siguienteEstado(estado: string, modalidad: string): string | null {
-  if (estado === 'pendiente') return 'confirmado'
-  if (estado === 'confirmado') return 'en_preparacion'
+  if (estado === 'pendiente') return 'en_preparacion'
   if (estado === 'en_preparacion') return modalidad === 'delivery' ? 'en_camino' : 'entregado'
   if (estado === 'en_camino') return 'entregado'
   return null
@@ -156,8 +156,7 @@ export function siguienteEstado(estado: string, modalidad: string): string | nul
 export function labelAvanzar(estado: string, modalidad: string): string | null {
   const n = siguienteEstado(estado, modalidad)
   if (!n) return null
-  if (n === 'confirmado') return 'Confirmar pago'
-  if (n === 'en_preparacion') return 'A cocina'
+  if (estado === 'pendiente') return 'A cocina'
   if (n === 'en_camino') return 'Sale a delivery'
   if (n === 'entregado') return 'Entregar'
   return null
@@ -188,16 +187,20 @@ export function resumenVentas(ventas: VentaFila[]) {
   }
 }
 
-export function filtrarVentas(opts: { estado?: string; q?: string; periodo?: Periodo; soloCurso?: boolean }) {
+const ESTADOS_PAGADOS = new Set(['en_preparacion', 'en_camino', 'entregado'])
+
+export function filtrarVentas(opts: { estado?: string; q?: string; periodo?: Periodo; soloCurso?: boolean; soloPagadas?: boolean }) {
   const estado = opts.estado ?? ''
   const texto = (opts.q ?? '').trim().toLowerCase()
   const { inicio } = opts.periodo ? rangoPeriodo(opts.periodo) : { inicio: new Date(0) }
-  const curso = new Set(['pendiente', 'confirmado', 'en_preparacion', 'en_camino'])
+  const curso = new Set(['pendiente', 'en_preparacion', 'en_camino'])
 
   return getVentas().filter(v => {
     if (opts.soloCurso && !curso.has(v.estado)) return false
+    if (opts.soloPagadas && !ESTADOS_PAGADOS.has(v.estado)) return false
     if (opts.periodo && new Date(v.creado_en).getTime() < inicio.getTime()) return false
-    if (estado && v.estado !== estado) return false
+    if (estado === 'cocina' && v.estado !== 'en_preparacion') return false
+    if (estado && estado !== 'cocina' && v.estado !== estado) return false
     if (!texto) return true
     return (
       (v.cliente_nombre ?? '').toLowerCase().includes(texto) ||
@@ -209,13 +212,12 @@ export function filtrarVentas(opts: { estado?: string; q?: string; periodo?: Per
 }
 
 export const COLUMNAS_COLA = [
-  { id: 'pendiente', label: 'Pendiente' },
-  { id: 'confirmado', label: 'Confirmado' },
-  { id: 'en_preparacion', label: 'En cocina' },
-  { id: 'en_camino', label: 'Delivery' },
+  { id: 'pendiente', label: 'Pendiente', estados: ['pendiente'] },
+  { id: 'cocina', label: 'Cocina', estados: ['en_preparacion'] },
+  { id: 'en_camino', label: 'Delivery', estados: ['en_camino'] },
 ] as const
 
-const ESTADOS_MESA_ABIERTA = new Set(['pendiente', 'confirmado', 'en_preparacion', 'entregado'])
+const ESTADOS_MESA_ABIERTA = new Set(['pendiente', 'en_preparacion', 'entregado'])
 
 /** Pedidos de una mesa (hoy), del más viejo al más nuevo. */
 export function ventasDeMesa(mesa: number, soloAbiertas = false) {

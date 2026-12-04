@@ -7,6 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:migracion": "supabase migration new",
     "db:local": "node scripts/db-local.mjs",
     "db:aplicar": "node --env-file=.env.local scripts/aplicar-sql.mjs",
     "usuario:crear": "node --env-file=.env.local scripts/crear-usuario.mjs"

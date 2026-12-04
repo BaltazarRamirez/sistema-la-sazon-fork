@@ -422,7 +422,7 @@ begin
 
       v_estado := case
         when d = 0 and k = n then 'en_preparacion'
-        when d = 0 and k = n - 1 then 'confirmado'
+        when d = 0 and k = n - 1 then 'en_preparacion'
         when d > 0 and random() < 0.05 then 'cancelado'
         else 'entregado'
       end;
@@ -501,3 +501,38 @@ from (values
   ('Tomate', 400, 'Golpeados', 6)
 ) as v(nombre, cant, nota, dias)
 join insumos i on i.nombre = v.nombre;
+
+-- Extras de caja: el mismo insumo del stock, con precio de venta al armar.
+insert into agregados (insumo_id, para, precio, grupo, capa, cobrar_por_defecto)
+select i.id, v.para, v.precio, v.grupo, v.capa, v.cobrar
+from (values
+  ('Salsa triple',       'hamburguesa', 300,  'aderezo', 'salsa_triple',  false),
+  ('Salsa La Sazón',     'hamburguesa', 300,  'aderezo', 'salsa_sazon',   false),
+  ('Salsa barbacoa',     'hamburguesa', 300,  'aderezo', 'bbq',           false),
+  ('Mostaza y ketchup',  'hamburguesa', 0,    'aderezo', 'mostaza',       false),
+  ('Cheddar en fetas',   'hamburguesa', 800,  'extra',   'cheddar',       true),
+  ('Panceta ahumada',    'hamburguesa', 1200, 'extra',   'panceta',       true),
+  ('Huevo',              'hamburguesa', 700,  'extra',   'huevo',         true),
+  ('Lechuga',            'hamburguesa', 400,  'topping', 'lechuga',       true),
+  ('Tomate',             'hamburguesa', 400,  'topping', 'tomate',        true),
+  ('Cebolla morada',     'hamburguesa', 300,  'topping', 'cebolla_morada', true),
+  ('Cebolla',            'hamburguesa', 300,  'topping', 'cebolla',       true),
+  ('Aros de cebolla',    'hamburguesa', 900,  'topping', 'aros',          true),
+  ('Cebollita crispy',   'hamburguesa', 700,  'topping', 'crispy',        true),
+  ('Pepinos encurtidos', 'hamburguesa', 400,  'topping', 'pepinos',       true),
+  ('Pepperoni',          'pizzita',     1200, 'extra',   'pepperoni',     true),
+  ('Jamón cocido',       'pizzita',     1000, 'extra',   'jamon',         true),
+  ('Morrones asados',    'pizzita',     800,  'topping', 'morrones',      true),
+  ('Tomates cherry',     'pizzita',     700,  'topping', 'cherry',        true),
+  ('Queso azul',         'pizzita',     1100, 'extra',   'azul',          true),
+  ('Queso parmesano',    'pizzita',     700,  'extra',   'parmesano',     true),
+  ('Muzzarella',         'pizzita',     900,  'extra',   'muzza',         true),
+  ('Panceta ahumada',    'pizzita',     1200, 'extra',   'panceta',       true),
+  ('Cebolla',            'pizzita',     500,  'topping', 'cebolla_pluma', true),
+  ('Nueces',             'pizzita',     800,  'topping', 'nueces',        true),
+  ('Albahaca',           'pizzita',     400,  'topping', 'albahaca',      true),
+  ('Aceite de oliva',    'pizzita',     300,  'aderezo', 'oliva',         true),
+  ('Tomate',             'pizzita',     500,  'topping', 'tomate',        true)
+) as v(nombre, para, precio, grupo, capa, cobrar)
+join insumos i on i.nombre = v.nombre
+on conflict (insumo_id, para) do nothing;

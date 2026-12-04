@@ -97,8 +97,11 @@ export default function ListaVentas({
           className="input flex-1 min-w-[220px]"
         />
         <select value={filtros.estado} onChange={e => irA({ estado: e.target.value })} className="input w-auto">
-          <option value="">Todos los estados</option>
-          {ESTADOS_VENTA.map(e => <option key={e} value={e}>{ESTADO_LABEL[e]}</option>)}
+          <option value="">Todas</option>
+          <option value="pendiente">{ESTADO_LABEL.pendiente}</option>
+          <option value="cocina">Cocina</option>
+          <option value="en_camino">{ESTADO_LABEL.en_camino}</option>
+          <option value="entregado">{ESTADO_LABEL.entregado}</option>
         </select>
       </div>
 
@@ -111,7 +114,7 @@ export default function ListaVentas({
 
       <div className="card overflow-hidden">
         {ventas.length === 0 ? (
-          <p className="px-6 py-10 text-center sub">No hay ventas con estos filtros.</p>
+          <p className="px-6 py-10 text-center sub">No hay ventas en este período.</p>
         ) : (
           <ul className="divide-y divide-[var(--paper-line)]">
             {ventas.map(v => {
@@ -124,10 +127,12 @@ export default function ListaVentas({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs text-[var(--ink-soft)] tabular">#{v.numero}</span>
                         <span className="text-sm font-semibold">{v.cliente_nombre ?? (v.cliente_telefono || 'Consumidor final')}</span>
-                        <span className="text-xs text-[var(--ink-soft)]">· {fechaHora(v.creado_en)} · {CANALES[v.canal] ?? v.canal} · {MODALIDADES[v.modalidad] ?? v.modalidad}</span>
+                        <span className="text-xs text-[var(--ink-soft)]">· {fechaHora(v.creado_en)} · {CANALES[v.canal] ?? v.canal} · {v.mesa ? `Mesa ${v.mesa}` : (MODALIDADES[v.modalidad] ?? v.modalidad)}</span>
                         {v.cupon_codigo && <span className="chip chip-ok">Cupón</span>}
                       </div>
-                      <p className="text-xs text-[var(--ink-soft)] mt-0.5 line-clamp-1">{resumen}</p>
+                      <p className="text-xs text-[var(--ink-soft)] mt-0.5 line-clamp-2">
+                        {resumen}{v.notas ? ` · ${v.notas}` : ''}
+                      </p>
                     </button>
                     <span className="text-sm font-semibold tabular w-24 text-right">{pesos(v.total)}</span>
                     <div className="flex items-center gap-1.5 flex-wrap">

@@ -29,9 +29,10 @@ export default function ColaVentas({ ventas: inicial }: { ventas: VentaFila[] })
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
       {COLUMNAS_COLA.map(col => {
-        const items = lista.filter(v => v.estado === col.id).sort((a, b) => new Date(a.creado_en).getTime() - new Date(b.creado_en).getTime())
+        const enColumna = new Set<string>(col.estados)
+        const items = lista.filter(v => enColumna.has(v.estado)).sort((a, b) => new Date(a.creado_en).getTime() - new Date(b.creado_en).getTime())
         return (
           <div key={col.id} className="card min-h-[220px] flex flex-col">
             <div className="card-head py-3 shrink-0">
@@ -44,7 +45,7 @@ export default function ColaVentas({ ventas: inicial }: { ventas: VentaFila[] })
               <ul className="divide-y divide-[var(--line-soft)]">
                 {items.map(v => {
                   const horas = (Date.now() - new Date(v.creado_en).getTime()) / 3600000
-                  const demorada = horas > 0.75 && (v.estado === 'pendiente' || v.estado === 'confirmado' || v.estado === 'en_preparacion')
+                  const demorada = horas > 0.75 && (v.estado === 'pendiente' || v.estado === 'en_preparacion')
                   const btn = labelAvanzar(v.estado, v.modalidad)
                   const wa = v.cliente_telefono
                     ? linkWhatsApp(v.cliente_telefono, `Hola${v.cliente_nombre ? ' ' + v.cliente_nombre.split(' ')[0] : ''}! Tu pedido #${v.numero} de La Sazón: ${v.items.map(i => `${i.cantidad}× ${i.nombre}`).join(', ')}. Total ${pesos(v.total)}.`)
@@ -63,7 +64,9 @@ export default function ColaVentas({ ventas: inicial }: { ventas: VentaFila[] })
                           </p>
                         </div>
                         <span className={`chip shrink-0 ${demorada ? 'chip-danger' : ESTADO_COLOR[v.estado]}`}>
-                          {demorada ? `Demorada · ${duracionHoras(horas)}` : ESTADO_LABEL[v.estado]}
+                          {demorada
+                            ? `Demorada · ${duracionHoras(horas)}`
+                            : (v.estado === 'en_preparacion' ? 'Cocina' : ESTADO_LABEL[v.estado])}
                         </span>
                       </div>
 

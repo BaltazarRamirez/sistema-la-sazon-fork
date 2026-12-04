@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { guardarProducto, toggleProducto } from '@/app/actions/menu'
+import { guardarProducto, guardarProductoDesdeForm, toggleProductoDesdeForm } from '@/app/actions/menu'
 import { CATEGORIAS, ORDEN_CATEGORIAS, labelTamano, precioDe, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { pesos } from '@/lib/formato'
 import { Campo, MensajeError, Modal } from '@/components/ui'
@@ -39,20 +38,20 @@ const SIN_RECETA = new Set(['bebida', 'acompanamiento', 'postre'])
 export default function TablaMenu({
   productos,
   contenidoPromo = {},
+  editando = null,
+  nuevo = false,
+  error = null,
 }: {
   productos: ProductoMenu[]
   /** Cantidad de productos del menú incluidos en cada promo. */
   contenidoPromo?: Record<string, number>
+  editando?: ProductoMenu | null
+  nuevo?: boolean
+  error?: string | null
 }) {
-  const router = useRouter()
-  const [editando, setEditando] = useState<ProductoMenu | 'nuevo' | null>(null)
   const [verInactivos, setVerInactivos] = useState(true)
   const categorias = ORDEN_CATEGORIAS.filter(c => productos.some(p => p.categoria === c))
-
-  async function cambiarActivo(p: ProductoMenu) {
-    await toggleProducto(p.id, !p.activo)
-    router.refresh()
-  }
+  const abierto = nuevo || editando != null
 
   return (
     <div className="space-y-7">
@@ -60,8 +59,47 @@ export default function TablaMenu({
         <label className="flex items-center gap-1.5 text-xs text-[var(--ink-soft)] cursor-pointer">
           <input type="checkbox" checked={verInactivos} onChange={e => setVerInactivos(e.target.checked)} /> Mostrar productos desactivados
         </label>
-        <button onClick={() => setEditando('nuevo')} className="btn btn-primary">+ Producto</button>
+        <Link href="/menu?nuevo=1" className="btn btn-primary">+ Producto</Link>
       </div>
+
+      {abierto && (
+        <form action={guardarProductoDesdeForm} className="card p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="h2">{editando ? `Editar ${editando.nombre}` : 'Nuevo producto'}</h2>
+            <Link href="/menu" className="text-sm link">Cerrar</Link>
+          </div>
+          {editando && <input type="hidden" name="id" value={editando.id} />}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Campo label="Categoría">
+              <select className="input" name="categoria" defaultValue={editando?.categoria ?? 'hamburguesa'}>
+                {ORDEN_CATEGORIAS.map(c => <option key={c} value={c}>{CATEGORIAS[c].label}</option>)}
+              </select>
+            </Campo>
+            <Campo label="Nombre">
+              <input className="input" name="nombre" required defaultValue={editando?.nombre ?? ''} />
+            </Campo>
+          </div>
+          <Campo label="Descripción">
+            <input className="input" name="descripcion" defaultValue={editando?.descripcion ?? ''} placeholder="Ingredientes, como figura en la carta" />
+          </Campo>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Campo label="Precio principal">
+              <input className="input" name="precio_simple" inputMode="decimal" required defaultValue={editando ? String(editando.precio_simple) : ''} />
+            </Campo>
+            <Campo label="Precio doble" ayuda="Vacío = no se vende. En pizzas es la de 8 porciones.">
+              <input className="input" name="precio_doble" inputMode="decimal" defaultValue={editando?.precio_doble != null ? String(editando.precio_doble) : ''} />
+            </Campo>
+            <Campo label="Precio triple" ayuda="Vacío = no se vende.">
+              <input className="input" name="precio_triple" inputMode="decimal" defaultValue={editando?.precio_triple != null ? String(editando.precio_triple) : ''} />
+            </Campo>
+          </div>
+          <MensajeError error={error} />
+          <div className="flex justify-end gap-2">
+            <Link href="/menu" className="btn">Cancelar</Link>
+            <button type="submit" className="btn btn-primary">{editando ? 'Guardar' : 'Crear y cargar receta'}</button>
+          </div>
+        </form>
+      )}
 
       {categorias.map(cat => {
         const items = productos.filter(p => p.categoria === cat && (verInactivos || p.activo))
@@ -128,10 +166,14 @@ export default function TablaMenu({
                         </Link>
                       </td>
                       <td>
-                        <button onClick={() => cambiarActivo(p)} className={`chip ${p.activo ? 'chip-ok' : 'chip-neutral'} cursor-pointer`}>{p.activo ? 'Sí' : 'No'}</button>
+                        <form action={toggleProductoDesdeForm}>
+                          <input type="hidden" name="id" value={p.id} />
+                          <input type="hidden" name="activo" value={p.activo ? '0' : '1'} />
+                          <button type="submit" className={`chip ${p.activo ? 'chip-ok' : 'chip-neutral'} cursor-pointer`}>{p.activo ? 'Sí' : 'No'}</button>
+                        </form>
                       </td>
                       <td className="text-right whitespace-nowrap">
-                        <button onClick={() => setEditando(p)} className="btn btn-sm">Editar</button>
+                        <Link href={`/menu?editar=${p.id}`} className="btn btn-sm">Editar</Link>
                       </td>
                     </tr>
                     )
@@ -146,14 +188,6 @@ export default function TablaMenu({
       <p className="text-xs text-[var(--ink-soft)]">
         Margen = (precio − costo de receta) ÷ precio. Verde desde 65%, amarillo entre 55% y 65%, rojo debajo. El costo usa el último precio de compra de cada insumo.
       </p>
-
-      {editando && (
-        <ProductoModal
-          producto={editando === 'nuevo' ? null : editando}
-          onClose={() => setEditando(null)}
-          onSaved={(id, nuevo) => { setEditando(null); if (nuevo) router.push(`/menu/${id}`); else router.refresh() }}
-        />
-      )}
     </div>
   )
 }

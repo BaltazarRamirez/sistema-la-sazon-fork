@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { CANALES, ESTADO_COLOR, ESTADO_LABEL, MEDIOS_PAGO, MODALIDADES, labelCategoria } from '@/lib/catalogo'
 import { cantidad, haceCuanto, num, pesos, ZONA_AR } from '@/lib/formato'
-import { PERIODOS, medianocheAR, parsePeriodo, rangoPeriodo } from '@/lib/periodo'
+import { PERIODOS, medianocheAR, parsePeriodo } from '@/lib/periodo'
 import { getMockDashboard } from '@/lib/mock/dashboard'
 import KpiCard from '@/components/KpiCard'
-import BarChart from '@/components/BarChart'
 import DonutChart from '@/components/DonutChart'
+import InsightsSemana from '@/components/InsightsSemana'
+import PodioVendidos from '@/components/PodioVendidos'
 import PeriodoSelector from '@/components/PeriodoSelector'
 import AlertaCard from '@/components/AlertaCard'
 
@@ -38,18 +39,17 @@ const COLORES_PAGO: Record<string, string> = {
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
   const { periodo: p } = await searchParams
   const periodo = parsePeriodo(p, 'hoy')
-  const { dias } = rangoPeriodo(periodo)
-  const diasSerie = Math.max(dias, 14)
+  const diasSerie = 7
   const inicioSerie = medianocheAR(diasSerie - 1)
 
   const { kpis, serie, productos, canales, enCurso, stockCritico, alertas } = getMockDashboard(periodo)
 
   const porDia = new Map(serie.map(s => [s.dia, s]))
-  const dias14 = Array.from({ length: diasSerie }, (_, k) => {
+  const dias7 = Array.from({ length: diasSerie }, (_, k) => {
     const d = new Date(inicioSerie.getTime() + k * 86400000 + 12 * 3600000)
     const clave = d.toLocaleDateString('en-CA', { timeZone: ZONA_AR })
     const fila = porDia.get(clave)
-    return { label: diasSerie > 16 ? clave.slice(8) : DIAS[d.getUTCDay()], ventas: fila?.ventas ?? 0, ingresos: fila?.ingresos ?? 0 }
+    return { label: DIAS[d.getUTCDay()], ventas: fila?.ventas ?? 0, ingresos: fila?.ingresos ?? 0 }
   })
 
   const ventas = kpis.ventas
@@ -77,7 +77,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const fechaLegible = ahora.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: ZONA_AR })
   const horaLegible = ahora.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: ZONA_AR })
 
-  const hayAlertas = alertas.stock_bajo || alertas.compras_atrasadas || alertas.ventas_demoradas || alertas.cupones_por_vencer
+  const hayAlertas = alertas.stock_bajo || alertas.cupones_por_vencer
 
   return (
     <div className="space-y-7">
@@ -93,14 +93,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="anim-fade-up anim-fade-up-d1">
           <p className="eyebrow mb-2">Necesita atención</p>
           <div className="flex flex-wrap gap-3">
-            {alertas.ventas_demoradas > 0 && (
-              <AlertaCard count={alertas.ventas_demoradas} label={alertas.ventas_demoradas === 1 ? 'Venta demorada' : 'Ventas demoradas'} detail={`La más vieja: ${haceCuanto(alertas.ventas_demoradas_desde)}`} href="/ventas?vista=cola" urgente />
-            )}
             {alertas.stock_bajo > 0 && (
               <AlertaCard count={alertas.stock_bajo} label={alertas.stock_bajo === 1 ? 'Insumo bajo el mínimo' : 'Insumos bajo el mínimo'} detail="Hay que reponer" href="/stock" urgente />
-            )}
-            {alertas.compras_atrasadas > 0 && (
-              <AlertaCard count={alertas.compras_atrasadas} label={alertas.compras_atrasadas === 1 ? 'Compra atrasada' : 'Compras atrasadas'} detail={alertas.compras_atrasadas_detalle ?? ''} href="/compras?filtro=por_recibir" />
             )}
             {alertas.cupones_por_vencer > 0 && (
               <AlertaCard count={alertas.cupones_por_vencer} label="Cupones por vencer" detail="En los próximos 7 días" href="/fidelizacion#por-vencer" />
@@ -109,9 +103,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 anim-fade-up anim-fade-up-d2">
-        <KpiCard label={`Ventas · ${etiqueta}`} value={String(ventas)} hint={kpis.canceladas ? `${kpis.canceladas} canceladas` : undefined} sparkline={dias14.map(d => d.ventas)} accent="ember" />
-        <KpiCard label={`Ingresos · ${etiqueta}`} value={pesos(ingresos)} sparkline={dias14.map(d => d.ingresos)} accent="gold" />
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 anim-fade-up anim-fade-up-d2">
+        <KpiCard label={`Ventas · ${etiqueta}`} value={String(ventas)} hint={kpis.canceladas ? `${kpis.canceladas} canceladas` : undefined} sparkline={dias7.map(d => d.ventas)} accent="ember" />
+        <KpiCard label={`Ingresos · ${etiqueta}`} value={pesos(ingresos)} sparkline={dias7.map(d => d.ingresos)} accent="gold" />
         <KpiCard label="Ticket promedio" value={ventas ? pesos(ticket) : '-'} hint={`${kpis.clientes} clientes identificados`} accent="ink" />
         <KpiCard
           label="Margen bruto"
@@ -119,15 +113,25 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           hint={ingresos ? `ganancia ${pesos(ingresos - cmv)} · mercadería ${pesos(cmv)}` : 'sin ventas'}
           accent={margen == null ? 'neutral' : margen >= 60 ? 'ok' : 'danger'}
         />
+        <div className="col-span-2 lg:col-span-1">
+          <Link href="/stock" className="block h-full">
+            <KpiCard
+              label="Insumos bajos"
+              value={String(alertas.stock_bajo)}
+              hint={alertas.stock_bajo ? 'bajo el mínimo' : 'stock en orden'}
+              accent={alertas.stock_bajo ? 'danger' : 'ok'}
+            />
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 anim-fade-up anim-fade-up-d3">
         <div className="lg:col-span-2 card">
           <div className="card-head">
             <h2 className="h2">Ventas por día</h2>
-            <span className="text-xs text-[var(--ink-soft)]">Últimos {diasSerie} días</span>
+            <span className="text-xs text-[var(--ink-soft)]">Últimos 7 días</span>
           </div>
-          <div className="p-4 h-64"><BarChart data={dias14.map(d => ({ label: d.label, value: d.ventas }))} /></div>
+          <div className="p-4 h-64"><InsightsSemana data={dias7.map(d => ({ label: d.label, value: d.ventas }))} /></div>
         </div>
         <div className="card">
           <div className="card-head">
@@ -194,35 +198,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="card">
         <div className="card-head">
           <h2 className="h2">Lo que más se vendió</h2>
-          <span className="text-xs text-[var(--ink-soft)]">{etiqueta} · unidades por tamaño</span>
+          <span className="text-xs text-[var(--ink-soft)]">{etiqueta} · ranking</span>
         </div>
         {productos.length === 0 ? <p className="px-6 py-6 sub">Sin ventas en este período.</p> : (
-          <div className="overflow-x-auto max-h-[320px] overflow-y-auto">
-            <table className="tabla">
-              <thead className="sticky top-0 z-10 [&_tr]:bg-[var(--char-raised)]">
-                <tr><th>Producto</th><th className="num">Simple / 4 p.</th><th className="num">Doble / 8 p.</th><th className="num">Triple</th><th className="num">Total</th><th className="num">Ingresos</th><th className="num">Margen</th></tr>
-              </thead>
-              <tbody>
-                {productos.slice(0, 10).map(pr => {
-                  const m = pr.ingresos > 0 ? ((pr.ingresos - pr.costo) / pr.ingresos) * 100 : null
-                  return (
-                    <tr key={pr.id}>
-                      <td>
-                        <Link href={`/menu/${pr.id}`} className="font-medium hover:text-[var(--gold)] transition-colors">{pr.nombre}</Link>
-                        <span className="text-[11px] text-[var(--ink-soft)]"> · {labelCategoria(pr.categoria)}</span>
-                      </td>
-                      <td className="num tabular">{pr.simple || '-'}</td>
-                      <td className="num tabular">{pr.doble || '-'}</td>
-                      <td className="num tabular">{pr.categoria === 'hamburguesa' ? pr.triple || '-' : ''}</td>
-                      <td className="num tabular font-semibold">{pr.total}</td>
-                      <td className="num tabular">{pesos(pr.ingresos)}</td>
-                      <td className="num tabular">{m != null ? `${num(m, 0)}%` : '-'}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <PodioVendidos productos={[...productos].sort((a, b) => b.total - a.total || b.ingresos - a.ingresos).slice(0, 10)} />
         )}
       </div>
 
@@ -243,7 +222,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
         {alertas.deuda > 0 && (
           <p className="text-xs border-t border-[var(--line-soft)] px-5 py-3 text-[var(--ink-soft)]">
-            Deuda con proveedores: <Link href="/compras?filtro=sin_pagar" className="link">{pesos(alertas.deuda)}</Link>
+            Deuda con proveedores: <Link href="/compras?filtro=no_pagado" className="link">{pesos(alertas.deuda)}</Link>
           </p>
         )}
       </div>

@@ -5,7 +5,7 @@ import ListaVentas from '@/components/ListaVentas'
 import ColaVentas from '@/components/ColaVentas'
 import HistorialMesas from '@/components/HistorialMesas'
 import PeriodoSelector from '@/components/PeriodoSelector'
-import { filtrarVentas, resumenMesas, resumenVentas } from '@/lib/mock/ventas'
+import { listarVentas, resumenMesas, resumenVentas } from '@/lib/datos/ventas'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +14,7 @@ const POR_PAGINA = 25
 export default async function VentasPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string; estado?: string; q?: string; pagina?: string; vista?: string }>
+  searchParams: Promise<{ periodo?: string; estado?: string; q?: string; pagina?: string; vista?: string; ok?: string }>
 }) {
   const sp = await searchParams
   const periodo = parsePeriodo(sp.periodo, 'hoy')
@@ -23,22 +23,23 @@ export default async function VentasPage({
   const pagina = Math.max(1, Number(sp.pagina) || 1)
   const vista = sp.vista === 'lista' || sp.vista === 'mesas' || sp.vista === 'cola'
     ? sp.vista
-    : (!estado && !texto && periodo === 'hoy' ? 'cola' : 'lista')
+    : 'lista'
   const cola = vista === 'cola'
   const mesasVista = vista === 'mesas'
 
-  const filtradas = filtrarVentas({
+  const filtradas = await listarVentas({
     estado: cola || mesasVista ? '' : estado,
     q: texto,
     periodo: cola || mesasVista ? undefined : periodo,
     soloCurso: cola,
+    soloPagadas: false,
   })
-  const resumen = resumenVentas(cola || mesasVista ? filtrarVentas({ periodo }) : filtradas)
+  const resumen = resumenVentas(cola || mesasVista ? await listarVentas({ periodo }) : filtradas)
   const ventas = cola ? filtradas : filtradas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)
   const total = cola ? filtradas.length : resumen.cantidad
   const validas = resumen.validas
   const ticket = validas > 0 ? resumen.ingresos / validas : 0
-  const mesas = resumenMesas()
+  const mesas = await resumenMesas()
 
   const sub = mesasVista
     ? 'Pedidos por mesa · total a cobrar'
@@ -58,6 +59,12 @@ export default async function VentasPage({
           <Link href="/ventas/nueva" className="btn btn-ember">+ Nueva venta</Link>
         </div>
       </div>
+
+      {sp.ok && (
+        <div className="card px-4 py-2.5 text-sm bg-[var(--ok-bg)] border-[var(--ok)]/30 text-[var(--ok)]">
+          Venta #{sp.ok} registrada.
+        </div>
+      )}
 
       <div className="flex gap-1 bg-[var(--paper-card)] border border-[var(--paper-line)] rounded-xl p-1 w-fit max-w-full overflow-x-auto">
         {([

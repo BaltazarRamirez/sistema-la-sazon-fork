@@ -25,6 +25,7 @@ export interface InsumoFila {
   en_camino: number
   en_camino_de: string | null
   mejor_proveedor: string | null
+  mejor_proveedor_id?: string | null
   mejor_precio: number | null
   usos: number
 }
@@ -186,7 +187,6 @@ export default function TablaStock({ insumos }: { insumos: InsumoFila[] }) {
                   <td className="num">
                     <span className="tabular font-semibold">{cantidad(i.stock_actual, i.unidad)}</span>
                     {equivalente && <p className="text-[11px] text-[var(--ink-soft)] tabular">{equivalente}</p>}
-                    {i.en_camino > 0 && <p className="text-[11px] text-[var(--info)] tabular">+{cantidad(i.en_camino, i.unidad)} en camino</p>}
                   </td>
                   <td className="num tabular text-[var(--ink-soft)]">{cantidad(i.stock_minimo, i.unidad)}</td>
                   <td className="num tabular">

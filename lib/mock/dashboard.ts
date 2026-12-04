@@ -131,7 +131,7 @@ export function getMockDashboard(periodo: string) {
 
   const enCurso: MockVentaCurso[] = [
     { id: 'v1', numero: 1842, estado: 'en_preparacion', modalidad: 'delivery', total: 18500, creado_en: haceMinutos(28), nombre: 'María López' },
-    { id: 'v2', numero: 1843, estado: 'confirmado', modalidad: 'take_away', total: 12400, creado_en: haceMinutos(12), nombre: 'Juan Pérez' },
+    { id: 'v2', numero: 1843, estado: 'en_preparacion', modalidad: 'take_away', total: 12400, creado_en: haceMinutos(12), nombre: 'Juan Pérez' },
     { id: 'v3', numero: 1844, estado: 'pendiente', modalidad: 'delivery', total: 22100, creado_en: haceMinutos(8), nombre: 'Sofía Gómez' },
     { id: 'v4', numero: 1845, estado: 'en_camino', modalidad: 'delivery', total: 9800, creado_en: haceMinutos(35), nombre: 'Carlos Ruiz' },
   ]

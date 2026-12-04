@@ -1,44 +1,98 @@
-import PuntoDeVenta, { type ProductoCaja } from '@/components/PuntoDeVenta'
-import { MOCK_PRODUCTOS, MOCK_RECETAS } from '@/lib/mock/menu'
-import { MOCK_FIDELIDAD_CONFIG } from '@/lib/mock/fidelizacion'
+import PuntoDeVenta from '@/components/PuntoDeVenta'
+import { TAMANOS, type Tamano } from '@/lib/catalogo'
+import { listarAgregados } from '@/lib/datos/menu'
+import { recetasCaja } from '@/lib/datos/recetas'
+import { datosCaja } from '@/lib/datos/ventas'
+import { listarProduccion } from '@/lib/datos/stock'
+import { leerTicket, resolverTicket } from '@/lib/ticket-caja'
 
 export const dynamic = 'force-dynamic'
 
-export default async function NuevaVentaPage() {
-  const productos: ProductoCaja[] = MOCK_PRODUCTOS
-    .filter(p => p.activo)
-    .map(p => ({
-      id: p.id,
-      categoria: p.categoria,
-      nombre: p.nombre,
-      descripcion: p.descripcion,
-      precio_simple: p.precio_simple,
-      precio_doble: p.precio_doble,
-      precio_triple: p.precio_triple,
-    }))
+export default async function NuevaVentaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ cat?: string; armar?: string; tamano?: string; reemplazar?: string; error?: string }>
+}) {
+  const sp = await searchParams
+  const [{ productos, fidelidad }, produccion, recetas, agregadosHamburguesa, agregadosPizzita] = await Promise.all([
+    datosCaja(),
+    listarProduccion(),
+    recetasCaja(),
+    listarAgregados('hamburguesa', false),
+    listarAgregados('pizzita', false),
+  ])
 
   const alcance: Record<string, Partial<Record<string, number | null>>> = {}
-  for (const p of MOCK_PRODUCTOS) {
-    alcance[p.id] = {
-      simple: Math.max(8, 40 - (p.vendidas_30d % 20)),
-      doble: p.precio_doble != null ? Math.max(5, 25 - (p.vendidas_30d % 15)) : null,
-      triple: p.precio_triple != null ? Math.max(3, 15 - (p.vendidas_30d % 10)) : null,
-    }
+  for (const f of produccion) {
+    alcance[f.id] ??= {}
+    alcance[f.id][f.tamano] = f.posibles
   }
 
-  const config = {
-    activo: MOCK_FIDELIDAD_CONFIG.activo,
-    compras_necesarias: MOCK_FIDELIDAD_CONFIG.compras_necesarias,
-    mensaje: MOCK_FIDELIDAD_CONFIG.mensaje,
-  }
+  const productoArmar = productos.find(p => p.id === sp.armar) ?? null
+  const tamano = (TAMANOS as string[]).includes(sp.tamano ?? '') ? sp.tamano as Tamano : 'simple'
+  const lineasTicket = await leerTicket()
+  const { vista } = await resolverTicket(lineasTicket)
+  const reemplazar = Number.isInteger(Number(sp.reemplazar)) ? Number(sp.reemplazar) : undefined
 
   return (
     <div className="space-y-5">
       <div>
         <h1 className="h1">Nueva venta</h1>
-        <p className="sub mt-1">En hamburguesas podés armar: sacar cosas, agregar y decidir si se cobran.</p>
+        <p className="sub mt-1">En hamburguesas y pizzas podés armar: sacar lo que lleva, agregar y decidir si se cobra.</p>
       </div>
-      <PuntoDeVenta productos={productos} alcance={alcance} fidelidad={config} recetas={MOCK_RECETAS} />
+      <PuntoDeVenta
+        productos={productos}
+        alcance={alcance}
+        fidelidad={fidelidad}
+        recetas={recetas}
+        agregadosHamburguesa={agregadosHamburguesa}
+        agregadosPizzita={agregadosPizzita}
+        categoriaInicial={sp.cat}
+        armarInicial={productoArmar ? { producto: productoArmar, tamano } : null}
+        ticket={vista}
+        lineasTicket={lineasTicket}
+        reemplazar={reemplazar}
+        errorInicial={sp.error}
+      />
+      <script dangerouslySetInnerHTML={{ __html: `
+(function () {
+  function pesos(n) {
+    return '$' + Math.round(n).toLocaleString('es-AR')
+  }
+  function sync(form) {
+    var root = form.querySelector('[data-vista-root]')
+    if (!root) return
+    root.querySelectorAll('[data-vista]').forEach(function (row) {
+      var id = row.getAttribute('data-vista')
+      if (!id || id === 'fijo') { row.hidden = false; return }
+      var lleva = form.querySelector('input[name="lleva"][value="' + CSS.escape(id) + '"]')
+      var extra = form.querySelector('input[name="extra"][value="' + CSS.escape(id) + '"]')
+      row.hidden = !((lleva && lleva.checked) || (extra && extra.checked))
+    })
+    var base = Number(form.getAttribute('data-base') || 0)
+    var resto = Number(form.getAttribute('data-resto') || 0)
+    var suma = 0
+    form.querySelectorAll('input[name="extra"]:checked').forEach(function (el) {
+      var precio = Number(el.getAttribute('data-precio') || 0)
+      var cobrar = form.querySelector('input[name="cobrar"][value="' + CSS.escape(el.value) + '"]')
+      if (precio > 0 && (!cobrar || cobrar.checked)) suma += precio
+    })
+    var linea = form.querySelector('[data-total-linea]')
+    var ticket = form.querySelector('[data-total-ticket]')
+    var desglose = form.querySelector('[data-desglose]')
+    var extrasEl = form.querySelector('[data-total-extras]')
+    if (linea) linea.textContent = pesos(base + suma)
+    if (extrasEl) extrasEl.textContent = pesos(suma)
+    if (desglose) desglose.hidden = suma <= 0
+    if (ticket) ticket.textContent = pesos(resto + base + suma)
+  }
+  document.addEventListener('change', function (e) {
+    var t = e.target
+    if (!t || !t.form || !t.form.querySelector('[data-vista-root]')) return
+    sync(t.form)
+  })
+})()
+` }} />
     </div>
   )
 }

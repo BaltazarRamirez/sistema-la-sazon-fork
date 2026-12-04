@@ -11,6 +11,8 @@ export type AgregadoDef = {
   capa: CapaVisual
   grupo: 'aderezo' | 'topping' | 'extra'
   activo: boolean
+  /** Hamburguesa o pizzita. En la caja se filtra por esto. */
+  para?: 'hamburguesa' | 'pizzita'
 }
 
 export const GRUPOS_AGREGADO: Record<AgregadoDef['grupo'], string> = {
@@ -138,4 +140,16 @@ export const CAPAS_PARA_AGREGADO: { id: CapaVisual; label: string }[] = [
   { id: 'crispy', label: 'Crispy' },
   { id: 'aros', label: 'Aros' },
   { id: 'pepinos', label: 'Pepinos' },
+  { id: 'pepperoni', label: 'Pepperoni' },
+  { id: 'jamon', label: 'Jamón' },
+  { id: 'morrones', label: 'Morrones' },
+  { id: 'cherry', label: 'Tomate cherry' },
+  { id: 'azul', label: 'Queso azul' },
+  { id: 'parmesano', label: 'Parmesano' },
+  { id: 'muzza', label: 'Muzzarella' },
+  { id: 'cebolla_pluma', label: 'Cebolla en pluma' },
+  { id: 'nueces', label: 'Nueces' },
+  { id: 'albahaca', label: 'Albahaca' },
+  { id: 'oliva', label: 'Aceite de oliva' },
+  { id: 'salsa_tomate', label: 'Salsa de tomate' },
 ]

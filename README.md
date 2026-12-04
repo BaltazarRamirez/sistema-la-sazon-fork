@@ -29,34 +29,47 @@ Panel de gestión para La Sazón (hamburguesas y pizzitas). Es la versión 2 del
   - `evaluar_fidelidad()`
 - Login propio con email y contraseña (bcrypt + cookie firmada), igual que el panel actual.
 
-## Correrlo en la compu (con datos de ejemplo)
+## Correrlo en la compu
+
+La base local es **Supabase local** (con Docker): la misma versión de Postgres, los mismos roles y el mismo RLS que producción.
 
 ```bash
 npm install
-npm run db:local          # crea una base Postgres local con datos de ejemplo y la deja corriendo
-# en otra terminal:
+npm run db:start          # levanta Supabase local (la primera vez aplica migraciones y datos de ejemplo)
 npm run dev               # http://localhost:3000
 ```
 
 Usuario de prueba: `demo@lasazon.com` / `lasazon2026`
 
-`.env.local` para la base local:
+`.env.local` (el panel entra con el mismo rol que en producción):
 
 ```
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54329/postgres
+DATABASE_URL=postgresql://app_lasazon:app_lasazon_local@127.0.0.1:55322/postgres
 DB_POOL_MAX=3
 SESSION_SECRET=<cualquier texto largo>
 ```
 
-- `npm run db:local -- --reset` borra la base y la vuelve a crear.
-- `npm run db:local -- --vacia` crea la base sólo con el menú real, sin datos de ejemplo.
+- `npm run db:reset` borra la base local y la vuelve a crear desde las migraciones y los seeds.
+- `npm run db:stop` la apaga.
+- Studio (para mirar las tablas): http://127.0.0.1:55323
+- Los puertos son 553xx (y no los 543xx de siempre) para que convivan con otros proyectos de Supabase.
+- El recolector de logs (`analytics`) está apagado porque no funciona con Colima.
 
-## Datos
+Alternativa sin Docker para pruebas rápidas: `npm run db:local` levanta PGlite en el puerto 54329 con las mismas
+migraciones (`-- --reset` la recrea, `-- --vacia` sin datos de ejemplo). Ahí se entra como `postgres`, no con el rol del panel.
 
-- `db/schema.sql`: estructura completa (tablas, vistas, funciones y trigger de stock).
-- `db/seed_menu.sql`: el menú real de La Sazón (23 productos con sus precios, copiados del panel actual el 12/11/2026).
-- `db/seed_demo.sql`: **sólo para mostrar el sistema**. Tiene insumos, recetas y costos estimados, 6 proveedores y 25 clientes
+## Base de datos
+
+- `supabase/migrations/`: la estructura, en orden. **Una migración aplicada no se edita nunca**: cada cambio va en una nueva
+  (`npm run db:migracion -- nombre_del_cambio`), se prueba con `npm run db:reset` y después se sube a producción.
+  - `…000_esquema_inicial.sql`: tablas, vistas, funciones y trigger de stock (lo que ya tiene producción).
+  - `…001_rol_app_panel.sql`: rol `app_lasazon` y políticas RLS.
+  - `…002_agregados_y_mesa.sql`: agregados del armado y mesa del pedido.
+- Toda tabla nueva lleva `enable row level security` y la política `panel_acceso_total` para `app_lasazon`.
+- `supabase/seed_menu.sql`: el menú real de La Sazón (23 productos con sus precios, copiados del panel actual el 12/11/2026).
+- `supabase/seed_demo.sql`: **sólo para mostrar el sistema**. Tiene insumos, recetas y costos estimados, 6 proveedores y 25 clientes
   ficticios, y 30 días de ventas y compras simuladas. No se carga en producción.
+- `supabase/seed_local.sql`: usuario de prueba y contraseña local del rol. Sólo local.
 
 ## Producción
 
@@ -71,8 +84,12 @@ SESSION_SECRET=<cualquier texto largo>
   `node --env-file=.env.vercel scripts/crear-usuario.mjs email@dominio.com "contraseña" "Nombre"`
   Si el email ya existe, cambia la contraseña.
 
-Para una base nueva: aplicar `db/schema.sql`, `db/seed_menu.sql` y `db/supabase_rol_app.sql`, y darle contraseña al rol con
-`alter role app_lasazon with password '...'`.
+Para una base nueva: `supabase link` + `supabase db push` (aplica las migraciones), cargar `supabase/seed_menu.sql`
+y darle contraseña al rol con `alter role app_lasazon with password '...'`.
+
+**Antes del primer `db push`:** producción tiene aplicado el esquema inicial y el rol, pero no con estos nombres de
+migración. Hay que revisar con `supabase migration list` y marcar como aplicadas las dos primeras
+(`supabase migration repair --status applied 20261125000000 20261125000001`) para que sólo se suban las nuevas.
 
 ## Pendiente con el cliente
 

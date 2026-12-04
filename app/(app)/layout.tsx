@@ -1,10 +1,20 @@
 import Sidebar from '@/components/Sidebar'
 import { verifySession } from '@/lib/dal'
-import { getMockContadores } from '@/lib/mock/dashboard'
+import { q1 } from '@/lib/db'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await verifySession()
-  const contadores = getMockContadores()
+  const fila = await q1<{ stock_bajo: number; compras: number; ventas: number }>(`
+    select
+      (select count(*) from insumos where activo and stock_actual <= stock_minimo) as stock_bajo,
+      (select count(*) from compras where estado <> 'cancelada' and not pagada) as compras,
+      (select count(*) from pedidos where estado in ('pendiente','en_preparacion','en_camino')) as ventas
+  `)
+  const contadores = {
+    stockBajo: Number(fila?.stock_bajo ?? 0),
+    comprasPorRecibir: Number(fila?.compras ?? 0),
+    ventasEnCurso: Number(fila?.ventas ?? 0),
+  }
 
   return (
     <div className="min-h-screen md:flex">

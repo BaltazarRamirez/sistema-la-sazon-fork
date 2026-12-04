@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { guardarReceta } from '@/app/actions/menu'
+import { guardarRecetaDesdeForm, sacarComponenteDesdeForm, sumarComponenteDesdeForm } from '@/app/actions/menu'
 import { labelTamano, precioDe, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { cantidad, num, pesos } from '@/lib/formato'
-import { agregadosCaja } from '@/lib/mock/agregados'
+import { agregadosCaja, type AgregadoDef } from '@/lib/mock/agregados'
 import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
 import { CapaFila } from '@/components/CapasIngredientes'
 import { colorMargen, type ProductoMenu } from '@/components/TablaMenu'
@@ -26,77 +25,100 @@ function cantDe(l: LineaRecetaMock, t: Tamano) {
   return t === 'simple' ? l.cant_simple : t === 'doble' ? l.cant_doble : l.cant_triple
 }
 
-function capasParaTamano(receta: LineaRecetaMock[], tamano: Tamano) {
-  const veces = tamano === 'triple' ? 3 : tamano === 'doble' ? 2 : 1
-  const out: { key: string; capa: CapaVisual; etiqueta: string; linea: LineaRecetaMock; idxReceta: number }[] = []
-  let i = 0
-  while (i < receta.length) {
-    const l = receta[i]
-    if (l.capa === 'caja' || !(cantDe(l, tamano) > 0)) {
-      i++
-      continue
-    }
-    if (l.escala_con_tamano && (l.capa === 'cheddar' || l.capa === 'carne')) {
-      const bloque: { linea: LineaRecetaMock; idx: number }[] = []
-      while (
-        i < receta.length
-        && receta[i].escala_con_tamano
-        && (receta[i].capa === 'cheddar' || receta[i].capa === 'carne')
-        && cantDe(receta[i], tamano) > 0
-      ) {
-        bloque.push({ linea: receta[i], idx: i })
-        i++
-      }
-      for (let v = 0; v < veces; v++) {
-        for (const b of bloque) {
-          out.push({
-            key: `${b.linea.capa}-${b.linea.insumo_id}-${v}`,
-            capa: b.linea.capa,
-            etiqueta: b.linea.etiqueta,
-            linea: b.linea,
-            idxReceta: b.idx,
-          })
-        }
-      }
-      continue
-    }
-    out.push({ key: `${l.capa}-${l.insumo_id}-${i}`, capa: l.capa, etiqueta: l.etiqueta, linea: l, idxReceta: i })
-    i++
+/** De arriba hacia abajo, como se arma en la plancha. */
+const ARRIBA: CapaVisual[] = [
+  'lechuga', 'tomate',
+  'cebolla_morada', 'cebolla_caramelizada', 'cebolla_pluma', 'cebolla', 'pepinos',
+  'huevo', 'aros', 'crispy', 'panceta',
+]
+const SALSAS: CapaVisual[] = ['salsa_triple', 'salsa_sazon', 'salsa_panceta', 'bbq', 'mostaza']
+const PIZZA: CapaVisual[] = [
+  'oliva', 'albahaca', 'cherry', 'morrones', 'jamon', 'pepperoni',
+  'cebolla_pluma', 'cebolla', 'nueces', 'parmesano', 'azul', 'muzza', 'tomate',
+  'salsa_tomate', 'masa',
+]
+
+function puesto(orden: readonly string[], capa: string) {
+  const i = orden.indexOf(capa)
+  return i === -1 ? 80 : i
+}
+
+type CapaVista = { key: string; capa: CapaVisual; etiqueta: string; linea: LineaRecetaMock; idxReceta: number }
+
+function capaVista(linea: LineaRecetaMock, idx: number, capa: CapaVisual, etiqueta: string, v = 0): CapaVista {
+  return { key: `${capa}-${linea.insumo_id}-${idx}-${v}`, capa, etiqueta, linea, idxReceta: idx }
+}
+
+function capasParaTamano(receta: LineaRecetaMock[], tamano: Tamano, esPizza: boolean): CapaVista[] {
+  const items = receta
+    .map((linea, idx) => ({ linea, idx }))
+    .filter(({ linea }) => linea.capa !== 'caja' && cantDe(linea, tamano) > 0)
+
+  if (esPizza) {
+    return [...items]
+      .sort((a, b) => puesto(PIZZA, a.linea.capa) - puesto(PIZZA, b.linea.capa))
+      .map(({ linea, idx }) => capaVista(linea, idx, linea.capa, linea.etiqueta))
   }
+
+  const veces = tamano === 'triple' ? 3 : tamano === 'doble' ? 2 : 1
+  const pan = items.find(x => x.linea.capa === 'pan_arriba' || x.linea.capa === 'pan_abajo')
+  const quesos = items.filter(x => x.linea.capa === 'cheddar')
+  const carnes = items.filter(x => x.linea.capa === 'carne')
+  const resto = items.filter(x => !['pan_arriba', 'pan_abajo', 'cheddar', 'carne'].includes(x.linea.capa))
+  const arriba = resto
+    .filter(x => !SALSAS.includes(x.linea.capa))
+    .sort((a, b) => puesto(ARRIBA, a.linea.capa) - puesto(ARRIBA, b.linea.capa))
+  const salsas = resto
+    .filter(x => SALSAS.includes(x.linea.capa))
+    .sort((a, b) => puesto(SALSAS, a.linea.capa) - puesto(SALSAS, b.linea.capa))
+
+  const out: CapaVista[] = []
+  if (pan) out.push(capaVista(pan.linea, pan.idx, 'pan_arriba', 'Pan (tapa)'))
+  for (const x of arriba) out.push(capaVista(x.linea, x.idx, x.linea.capa, x.linea.etiqueta))
+  for (let v = 0; v < veces; v++) {
+    for (const q of quesos) out.push(capaVista(q.linea, q.idx, 'cheddar', q.linea.etiqueta, v))
+    for (const c of carnes) out.push(capaVista(c.linea, c.idx, 'carne', c.linea.etiqueta, v))
+  }
+  for (const s of salsas) out.push(capaVista(s.linea, s.idx, s.linea.capa, s.linea.etiqueta))
+  if (pan) out.push(capaVista(pan.linea, pan.idx, 'pan_abajo', 'Pan (base)'))
   return out
 }
 
-function cantsDefault(insumoId: string, grupo?: string) {
-  if (insumoId === 'ins-aros') return { s: 3, d: 3, t: 4 }
-  if (insumoId === 'ins-huevo') return { s: 1, d: 1, t: 1 }
-  if (insumoId === 'ins-cheddar' || insumoId === 'ins-panceta') return { s: 1, d: 2, t: 3 }
-  if (grupo === 'aderezo') return { s: 25, d: 30, t: 35 }
-  return { s: 20, d: 25, t: 30 }
+const TEXTO_AVISO: Record<string, string> = {
+  '1': 'Receta guardada.',
+  sumado: 'Componente sumado a la receta.',
+  sacado: 'Componente sacado de la receta.',
 }
 
 export default function HamburguesaArmada({
   producto,
   receta: recetaInicial,
   insumos,
+  extras,
+  tamanoInicial,
+  editandoInicial = false,
+  avisoInicial = '',
+  errorInicial = '',
 }: {
   producto: ProductoMenu
   receta: LineaRecetaMock[]
   insumos: InsumoInfo[]
+  extras?: AgregadoDef[]
+  tamanoInicial?: Tamano
+  editandoInicial?: boolean
+  avisoInicial?: string
+  errorInicial?: string
 }) {
-  const router = useRouter()
   const tamanos = tamanosDe(producto.categoria).filter(t => precioDe(producto, t) != null)
-  const [tamano, setTamano] = useState<Tamano>(tamanos[0] ?? 'simple')
+  const tamano: Tamano = tamanoInicial && tamanos.includes(tamanoInicial) ? tamanoInicial : (tamanos[0] ?? 'simple')
+  const editando = editandoInicial
   const [receta, setReceta] = useState(() => recetaInicial.map(l => ({ ...l })))
   const [seleccion, setSeleccion] = useState<string | null>(null)
-  const [editando, setEditando] = useState(false)
-  const [guardando, setGuardando] = useState(false)
-  const [aviso, setAviso] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [agregarId, setAgregarId] = useState('')
+  const [aviso, setAviso] = useState<string | null>(avisoInicial ? (TEXTO_AVISO[avisoInicial] ?? avisoInicial) : null)
 
   const porId = useMemo(() => new Map(insumos.map(i => [i.id, i])), [insumos])
-  const capas = useMemo(() => capasParaTamano(receta, tamano), [receta, tamano])
   const esPizza = producto.categoria === 'pizzita'
+  const capas = useMemo(() => capasParaTamano(receta, tamano, esPizza), [receta, tamano, esPizza])
   const capaSel = capas.find(c => c.key === seleccion) ?? null
 
   const lineasCosto = receta
@@ -114,88 +136,24 @@ export default function HamburguesaArmada({
     if (!prev) insumosUnicos.set(l.insumo_id, { ...l })
     else insumosUnicos.set(l.insumo_id, { ...prev, cant: prev.cant + l.cant, costo: prev.costo + l.costo })
   }
-  const filas = [...insumosUnicos.values()]
+  const filas = [...insumosUnicos.values()].sort((a, b) => {
+    const orden = esPizza ? PIZZA : ['pan_abajo', 'pan_arriba', ...ARRIBA, 'cheddar', 'carne', ...SALSAS]
+    return puesto(orden, a.capa) - puesto(orden, b.capa)
+  })
   const costoTotal = filas.reduce((a, l) => a + l.costo, 0)
   const precio = precioDe(producto, tamano) ?? 0
   const margen = precio > 0 ? ((precio - costoTotal) / precio) * 100 : 0
 
+  const catalogoExtras = extras ?? agregadosCaja()
   const yaEnReceta = new Set(receta.map(l => l.insumo_id))
-  const paraAgregar = agregadosCaja().filter(a => !yaEnReceta.has(a.id))
-
-  function quitarCapa(idxReceta: number) {
-    const linea = receta[idxReceta]
-    if (!linea || FIJOS_CAPA.has(linea.capa)) return
-    setReceta(prev => prev.filter((_, i) => i !== idxReceta))
-    setSeleccion(null)
-    setAviso(null)
-  }
-
-  function agregarComponente() {
-    const def = agregadosCaja().find(a => a.id === agregarId)
-    if (!def) return
-    const c = cantsDefault(def.id, def.grupo)
-    const nueva: LineaRecetaMock = {
-      insumo_id: def.id,
-      capa: def.capa,
-      etiqueta: def.nombre,
-      cant_simple: c.s,
-      cant_doble: c.d,
-      cant_triple: c.t,
-      escala_con_tamano: def.id === 'ins-cheddar',
-    }
-    setReceta(prev => {
-      const idxCarne = prev.findIndex(l => l.capa === 'carne')
-      if (idxCarne >= 0) {
-        const copy = [...prev]
-        copy.splice(idxCarne, 0, nueva)
-        return copy
-      }
-      const idxPanAbajo = prev.findIndex(l => l.capa === 'pan_abajo')
-      if (idxPanAbajo >= 0) {
-        const copy = [...prev]
-        copy.splice(idxPanAbajo, 0, nueva)
-        return copy
-      }
-      return [...prev, nueva]
-    })
-    setAgregarId('')
-    setAviso(null)
-  }
+  const paraAgregar = catalogoExtras.filter(a => !yaEnReceta.has(a.id))
+  const idsExtra = new Set(catalogoExtras.map(a => a.id))
+  const otrosInsumos = insumos.filter(i => !yaEnReceta.has(i.id) && !idsExtra.has(i.id))
 
   function cambiarCant(insumoId: string, campo: 'cant_simple' | 'cant_doble' | 'cant_triple', valor: string) {
     const n = Number(valor.replace(',', '.'))
     if (!Number.isFinite(n) || n < 0) return
     setReceta(prev => prev.map(l => (l.insumo_id === insumoId ? { ...l, [campo]: n } : l)))
-    setAviso(null)
-  }
-
-  async function guardar() {
-    setError(null)
-    setGuardando(true)
-    const r = await guardarReceta(
-      producto.id,
-      receta.map(l => ({
-        insumo_id: l.insumo_id,
-        cant_simple: l.cant_simple,
-        cant_doble: l.cant_doble,
-        cant_triple: l.cant_triple,
-        capa: l.capa,
-        etiqueta: l.etiqueta,
-        escala_con_tamano: l.escala_con_tamano,
-      })),
-    )
-    setGuardando(false)
-    if (r.error) return setError(r.error)
-    setAviso('Receta guardada.')
-    setEditando(false)
-    router.refresh()
-  }
-
-  function descartar() {
-    setReceta(recetaInicial.map(l => ({ ...l })))
-    setEditando(false)
-    setSeleccion(null)
-    setError(null)
     setAviso(null)
   }
 
@@ -210,14 +168,13 @@ export default function HamburguesaArmada({
           </div>
           <div className="flex gap-1 bg-[var(--char)] border border-[var(--line-soft)] rounded-lg p-1">
             {tamanos.map(t => (
-              <button
+              <Link
                 key={t}
-                type="button"
-                onClick={() => setTamano(t)}
+                href={`/menu/${producto.id}?tamano=${t}${editando ? '&editar=1' : ''}`}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium ${tamano === t ? 'bg-[var(--ink)] text-[var(--void)]' : 'text-[var(--ink-soft)] hover:bg-white/[0.04]'}`}
               >
                 {labelTamano(producto.categoria, t)}
-              </button>
+              </Link>
             ))}
           </div>
         </div>
@@ -255,9 +212,20 @@ export default function HamburguesaArmada({
                 </p>
               </div>
               {editando && !FIJOS_CAPA.has(capaSel.capa) && (
-                <button type="button" onClick={() => quitarCapa(capaSel.idxReceta)} className="btn btn-sm btn-danger">
-                  Sacar de la receta
-                </button>
+                <form action={sacarComponenteDesdeForm}>
+                  <input type="hidden" name="producto_id" value={producto.id} />
+                  <input type="hidden" name="tamano" value={tamano} />
+                  <input type="hidden" name="sacar" value={capaSel.linea.insumo_id} />
+                  {receta.filter(l => l.capa !== 'pan_arriba').map(l => (
+                    <span key={l.insumo_id}>
+                      <input type="hidden" name="ids" value={l.insumo_id} />
+                      <input type="hidden" name={`simple:${l.insumo_id}`} value={String(l.cant_simple)} />
+                      <input type="hidden" name={`doble:${l.insumo_id}`} value={String(l.cant_doble)} />
+                      <input type="hidden" name={`triple:${l.insumo_id}`} value={String(l.cant_triple)} />
+                    </span>
+                  ))}
+                  <button type="submit" className="btn btn-sm btn-danger">Sacar de la receta</button>
+                </form>
               )}
             </div>
           ) : (
@@ -285,6 +253,9 @@ export default function HamburguesaArmada({
         </div>
 
         <div className="card overflow-hidden">
+        <form id="receta-form" action={guardarRecetaDesdeForm}>
+          <input type="hidden" name="producto_id" value={producto.id} />
+          <input type="hidden" name="tamano" value={tamano} />
           <div className="card-head flex-wrap gap-2">
             <div>
               <h2 className="h2">Insumos de la receta</h2>
@@ -293,32 +264,42 @@ export default function HamburguesaArmada({
               </p>
             </div>
             {!editando ? (
-              <button type="button" onClick={() => setEditando(true)} className="btn btn-sm btn-primary">
+              <Link href={`/menu/${producto.id}?tamano=${tamano}&editar=1`} className="btn btn-sm btn-primary">
                 Modificar receta
-              </button>
+              </Link>
             ) : (
               <div className="flex gap-1.5">
-                <button type="button" onClick={descartar} className="btn btn-sm" disabled={guardando}>Descartar</button>
-                <button type="button" onClick={guardar} className="btn btn-sm btn-primary" disabled={guardando}>
-                  {guardando ? 'Guardando...' : 'Guardar'}
-                </button>
+                <Link href={`/menu/${producto.id}?tamano=${tamano}`} className="btn btn-sm">Descartar</Link>
+                <button type="submit" className="btn btn-sm btn-primary">Guardar</button>
               </div>
             )}
           </div>
 
           {editando && (
             <div className="px-4 py-3 border-b border-[var(--line-soft)] flex flex-wrap gap-2 items-center bg-white/[0.02]">
-              <select className="input input-sm flex-1 min-w-[160px]" value={agregarId} onChange={e => setAgregarId(e.target.value)}>
+              <select name="sumar_id" className="input input-sm flex-1 min-w-[160px]" defaultValue="">
                 <option value="">Agregar componente…</option>
-                {paraAgregar.map(a => (
-                  <option key={a.id} value={a.id}>{a.nombre}</option>
-                ))}
+                {paraAgregar.length > 0 && (
+                  <optgroup label="Agregados">
+                    {paraAgregar.map(a => (
+                      <option key={a.id} value={a.id}>{a.nombre}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {otrosInsumos.length > 0 && (
+                  <optgroup label="Insumos del stock">
+                    {otrosInsumos.map(i => (
+                      <option key={i.id} value={i.id}>{i.nombre}</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
-              <button type="button" onClick={agregarComponente} disabled={!agregarId} className="btn btn-sm btn-ember">
+              <button type="submit" formAction={sumarComponenteDesdeForm} className="btn btn-sm btn-ember">
                 + Sumar
               </button>
             </div>
           )}
+        </form>
 
           <div className="overflow-x-auto">
             <table className="tabla">
@@ -344,13 +325,14 @@ export default function HamburguesaArmada({
               <tbody>
                 {editando
                   ? receta
-                    .filter(l => l.capa !== 'pan_abajo')
+                    .filter(l => l.capa !== 'pan_arriba')
                     .map(l => {
                       const esFijo = FIJOS_CAPA.has(l.capa) || l.capa === 'pan_arriba'
                       const ins = porId.get(l.insumo_id)
                       return (
                         <tr key={`${l.insumo_id}-${l.capa}`}>
                           <td>
+                            <input type="hidden" name="ids" value={l.insumo_id} form="receta-form" />
                             <p className="font-medium">{ins?.nombre ?? l.etiqueta}</p>
                             <p className="text-[11px] text-[var(--ink-soft)]">{l.etiqueta}</p>
                           </td>
@@ -359,23 +341,29 @@ export default function HamburguesaArmada({
                               <input
                                 className="input input-sm w-16 text-right"
                                 inputMode="decimal"
-                                value={String(l[campo])}
+                                name={`${campo === 'cant_simple' ? 'simple' : campo === 'cant_doble' ? 'doble' : 'triple'}:${l.insumo_id}`}
+                                form="receta-form"
+                                defaultValue={String(l[campo])}
                                 onChange={e => cambiarCant(l.insumo_id, campo, e.target.value)}
                               />
                             </td>
                           ))}
                           <td className="text-right">
                             {!esFijo && (
-                              <button
-                                type="button"
-                                className="text-xs text-[var(--danger)] hover:underline"
-                                onClick={() => {
-                                  setReceta(prev => prev.filter(x => !(x.insumo_id === l.insumo_id && x.capa === l.capa)))
-                                  setSeleccion(null)
-                                }}
-                              >
-                                Sacar
-                              </button>
+                              <form action={sacarComponenteDesdeForm}>
+                                <input type="hidden" name="producto_id" value={producto.id} />
+                                <input type="hidden" name="tamano" value={tamano} />
+                                <input type="hidden" name="sacar" value={l.insumo_id} />
+                                {receta.filter(x => x.capa !== 'pan_arriba').map(x => (
+                                  <span key={x.insumo_id}>
+                                    <input type="hidden" name="ids" value={x.insumo_id} />
+                                    <input type="hidden" name={`simple:${x.insumo_id}`} value={String(x.cant_simple)} />
+                                    <input type="hidden" name={`doble:${x.insumo_id}`} value={String(x.cant_doble)} />
+                                    <input type="hidden" name={`triple:${x.insumo_id}`} value={String(x.cant_triple)} />
+                                  </span>
+                                ))}
+                                <button type="submit" className="text-xs text-[var(--danger)] hover:underline">Sacar</button>
+                              </form>
                             )}
                           </td>
                         </tr>
@@ -411,7 +399,7 @@ export default function HamburguesaArmada({
           </div>
         </div>
 
-        <MensajeError error={error} />
+        <MensajeError error={errorInicial || null} />
         {aviso && (
           <div className="card px-4 py-2.5 text-sm bg-[var(--ok-bg)] border-[var(--ok)]/30 text-[var(--ok)]">
             {aviso}

@@ -1,12 +1,11 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { verifySession } from '@/lib/dal'
-import { CANALES, ESTADOS_VENTA, MEDIOS_PAGO, MODALIDADES, TAMANOS, type Tamano } from '@/lib/catalogo'
-import { MOCK_CLIENTES, MOCK_PROGRAMA_ACTIVO } from '@/lib/mock/clientes'
-import { MOCK_PRODUCTOS } from '@/lib/mock/menu'
-import { MOCK_CUPONES_POR_VENCER } from '@/lib/mock/fidelizacion'
-import { agregarVentaMock, cambiarEstadoMock } from '@/lib/mock/ventas'
+import { firmaLinea, guardarTicket, leerTicket, resolverTicket, type LineaTicket } from '@/lib/ticket-caja'
+import { mensajeError, q, tx } from '@/lib/db'
+import { CANALES, ESTADOS_VENTA, MEDIOS_PAGO, MODALIDADES, TAMANOS, precioDe, type Tamano } from '@/lib/catalogo'
 
 export interface ItemVenta {
   producto_id: string
@@ -14,7 +13,7 @@ export interface ItemVenta {
   cantidad: number
   /** Cargo extra por agregados cobrados (por unidad). */
   extra?: number
-  /** Texto corto: sin X · +aros · +salsa (gratis) */
+  /** Texto corto: sin X · +aros */
   mods_resumen?: string | null
 }
 
@@ -26,6 +25,7 @@ export interface DatosVenta {
   estado: string
   direccion_entrega: string | null
   notas: string | null
+  mesa: number | null
   items: ItemVenta[]
   cupon_id: string | null
 }
@@ -72,80 +72,181 @@ export async function crearVenta(d: DatosVenta): Promise<ResultadoVenta> {
   const telefono = d.cliente?.telefono.trim() ?? ''
   if (d.cupon_id && !telefono) return { error: 'Para usar un cupón tiene que haber un cliente cargado.' }
   if (d.modalidad === 'delivery' && !d.direccion_entrega?.trim()) return { error: 'Falta la dirección de entrega.' }
+  if (d.modalidad === 'salon' && !(d.mesa && d.mesa >= 1 && d.mesa <= 12)) return { error: 'Elegí la mesa.' }
 
-  let subtotal = 0
-  let costo = 0
-  const items: { nombre: string; categoria: string; tamano: string; cantidad: number; precio: number; regalo: boolean }[] = []
-  for (const it of d.items) {
-    const p = MOCK_PRODUCTOS.find(x => x.id === it.producto_id)
-    if (!p) return { error: 'Un producto del pedido ya no existe.' }
-    const precioBase = it.tamano === 'triple' ? p.precio_triple : it.tamano === 'doble' ? p.precio_doble : p.precio_simple
-    const costoU = it.tamano === 'triple' ? p.costo_triple : it.tamano === 'doble' ? p.costo_doble : p.costo_simple
-    if (precioBase == null) return { error: `${p.nombre} no tiene precio para ese tamaño.` }
-    const extra = Math.max(0, it.extra ?? 0)
-    const precio = precioBase + extra
-    subtotal += precio * it.cantidad
-    costo += costoU * it.cantidad
-    const nombre = it.mods_resumen ? `${p.nombre} (${it.mods_resumen})` : p.nombre
-    items.push({ nombre, categoria: p.categoria, tamano: it.tamano, cantidad: it.cantidad, precio, regalo: false })
-  }
+  try {
+    return await tx(async c => {
+      // 1. Cliente (opcional): se crea o se actualiza por su WhatsApp
+      let clienteId: string | null = null
+      if (telefono) {
+        const cli = await c.query(
+          `insert into clientes (telefono, nombre, direccion_default)
+           values ($1, nullif($2, ''), nullif($3, ''))
+           on conflict (telefono) do update set
+             nombre = coalesce(nullif(excluded.nombre, ''), clientes.nombre),
+             direccion_default = coalesce(nullif(excluded.direccion_default, ''), clientes.direccion_default)
+           returning id`,
+          [telefono, d.cliente?.nombre?.trim() ?? '', d.modalidad === 'delivery' ? (d.direccion_entrega ?? '').trim() : '']
+        )
+        clienteId = cli.rows[0].id
+      }
 
-  const cli = telefono
-    ? MOCK_CLIENTES.find(c => c.telefono.replace(/\D/g, '').endsWith(telefono.replace(/\D/g, '').slice(-10)))
-      ?? MOCK_CLIENTES.find(c => c.telefono === telefono)
-    : null
+      // 2. Precios (siempre los del servidor, nunca los del navegador)
+      const ids = [...new Set(d.items.map(i => i.producto_id))]
+      const prods = await c.query(
+        'select id, nombre, activo, precio_simple, precio_doble, precio_triple from productos where id = any($1::uuid[])',
+        [ids]
+      )
+      const porId = new Map(prods.rows.map(p => [p.id as string, p]))
+      const lineas: { producto_id: string; tamano: string; cantidad: number; precio: number; regalo: boolean }[] = []
+      for (const it of d.items) {
+        const p = porId.get(it.producto_id)
+        if (!p) throw new ErrorVisible('Un producto del pedido ya no existe.')
+        const base = precioDe(p, it.tamano)
+        if (base == null) throw new ErrorVisible(`${p.nombre} no tiene precio para ese tamaño.`)
+        const precio = base + Math.max(0, it.extra ?? 0)
+        lineas.push({ producto_id: it.producto_id, tamano: it.tamano, cantidad: it.cantidad, precio, regalo: false })
+      }
+      const subtotalProductos = lineas.reduce((acc, l) => acc + l.precio * l.cantidad, 0)
 
-  const venta = agregarVentaMock({
-    estado: d.estado,
-    canal: d.canal,
-    modalidad: d.modalidad,
-    medio_pago: d.medio_pago,
-    subtotal,
-    descuento: 0,
-    total: subtotal,
-    notas: d.notas,
-    direccion_entrega: d.direccion_entrega,
-    creado_en: new Date().toISOString(),
-    cliente_id: cli?.id ?? null,
-    cliente_nombre: d.cliente?.nombre ?? cli?.nombre ?? null,
-    cliente_telefono: telefono || null,
-    cupon_codigo: null,
-    costo,
-    items,
-  })
+      // 3. Cupón
+      let descuento = 0
+      if (d.cupon_id) {
+        const cup = await c.query(
+          `select cu.*, p.precio_simple, p.precio_doble, p.precio_triple
+             from cupones cu left join productos p on p.id = cu.producto_id
+            where cu.id = $1 for update of cu`,
+          [d.cupon_id]
+        )
+        const cupon = cup.rows[0]
+        if (!cupon || cupon.cliente_id !== clienteId) throw new ErrorVisible('El cupón no es de este cliente.')
+        if (cupon.estado !== 'disponible') throw new ErrorVisible('El cupón ya fue usado o anulado.')
+        if (cupon.vence_en && new Date(cupon.vence_en).getTime() < Date.now()) throw new ErrorVisible('El cupón está vencido.')
 
-  const cuponGanado =
-    cli && MOCK_PROGRAMA_ACTIVO && cli.compras_en_ciclo + 1 >= cli.compras_necesarias
-      ? {
-          codigo: `SAZON-${venta.numero.toString(36).toUpperCase()}`,
-          tipo: 'producto',
-          valor: null,
-          producto_nombre: 'La Sazón',
-          producto_categoria: 'hamburguesa',
-          tamano: 'simple',
-          vence_en: new Date(Date.now() + 30 * 86400000).toISOString(),
-          cliente_nombre: cli.nombre,
-          cliente_telefono: cli.telefono,
-          compras: cli.compras_necesarias,
+        if (cupon.tipo === 'producto') {
+          const precio = precioDe(cupon, cupon.tamano ?? 'simple')
+          if (!cupon.producto_id || precio == null) throw new ErrorVisible('El producto del cupón ya no está en el menú.')
+          lineas.push({ producto_id: cupon.producto_id, tamano: cupon.tamano ?? 'simple', cantidad: 1, precio, regalo: true })
+          descuento = precio
+        } else if (cupon.tipo === 'porcentaje') {
+          descuento = Math.round(subtotalProductos * Number(cupon.valor ?? 0) / 100)
+        } else {
+          descuento = Math.min(Number(cupon.valor ?? 0), subtotalProductos)
         }
-      : null
+      }
+      const subtotal = lineas.reduce((acc, l) => acc + l.precio * l.cantidad, 0)
+      const total = Math.max(0, subtotal - descuento)
 
-  revalidatePath('/', 'layout')
-  return {
-    ok: true,
-    numero: venta.numero,
-    total: venta.total,
-    cuponGanado,
-    alertas: [],
+      // 4. Venta + ítems
+      const mods = d.items.map(i => i.mods_resumen?.trim()).filter(Boolean).join(' · ')
+      const notas = [d.notas?.trim(), mods].filter(Boolean).join(' · ')
+      const ped = await c.query(
+        `insert into pedidos (cliente_id, canal, modalidad, estado, direccion_entrega, medio_pago, subtotal, descuento, total, cupon_id, notas, mesa)
+         values ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, nullif($11, ''), $12)
+         returning id, numero`,
+        [clienteId, d.canal, d.modalidad, d.estado, d.modalidad === 'delivery' ? d.direccion_entrega?.trim() ?? '' : '',
+         d.medio_pago, subtotal, descuento, total, d.cupon_id, notas, d.modalidad === 'salon' ? d.mesa : null]
+      )
+      const pedidoId: string = ped.rows[0].id
+      for (const l of lineas) {
+        await c.query(
+          `insert into pedido_items (pedido_id, producto_id, tamano, cantidad, precio_unitario, es_regalo)
+           values ($1, $2, $3, $4, $5, $6)`,
+          [pedidoId, l.producto_id, l.tamano, l.cantidad, l.precio, l.regalo]
+        )
+      }
+      if (d.cupon_id) {
+        await c.query(`update cupones set estado = 'usado', usado_en = now(), pedido_uso_id = $2 where id = $1`, [d.cupon_id, pedidoId])
+      }
+
+      // 5. Costo, stock y fidelización (en la base, dentro de la misma transacción)
+      const proc = await c.query('select procesar_pedido($1) as cupon_id', [pedidoId])
+      const cuponGanadoId: string | null = proc.rows[0].cupon_id
+
+      let cuponGanado: CuponGanado | null = null
+      if (cuponGanadoId) {
+        const g = await c.query(
+          `select cu.codigo, cu.tipo, cu.valor, cu.tamano, cu.vence_en,
+                  p.nombre as producto_nombre, p.categoria as producto_categoria,
+                  cl.nombre as cliente_nombre, cl.telefono as cliente_telefono,
+                  (select compras_necesarias from fidelidad_config where id = 1) as compras
+             from cupones cu
+             join clientes cl on cl.id = cu.cliente_id
+             left join productos p on p.id = cu.producto_id
+            where cu.id = $1`,
+          [cuponGanadoId]
+        )
+        cuponGanado = g.rows[0] as CuponGanado
+      }
+
+      const alertas = await c.query(
+        `select nombre, stock_actual, stock_minimo, unidad
+           from insumos
+          where id in (select insumo_id from movimientos_stock where pedido_id = $1)
+            and stock_actual <= stock_minimo
+          order by stock_actual / nullif(stock_minimo, 0)`,
+        [pedidoId]
+      )
+
+      return { ok: true as const, numero: ped.rows[0].numero as number, total, cuponGanado, alertas: alertas.rows as AlertaStock[] }
+    })
+  } catch (err) {
+    if (err instanceof ErrorVisible) return { error: err.message }
+    return { error: mensajeError(err, 'No se pudo registrar la venta. Probá de nuevo.') }
+  } finally {
+    revalidatePath('/', 'layout')
   }
 }
 
 export async function cambiarEstadoVenta(id: string, nuevoEstado: string): Promise<{ ok?: true; error?: string; aviso?: string }> {
   await verifySession()
   if (!ESTADOS_VENTA.includes(nuevoEstado as (typeof ESTADOS_VENTA)[number])) return { error: 'Estado inválido.' }
-  if (!cambiarEstadoMock(id, nuevoEstado)) return { error: 'No se encontró la venta.' }
-  revalidatePath('/', 'layout')
-  return { ok: true }
+
+  try {
+    const aviso = await tx(async c => {
+      const r = await c.query('select estado, cupon_id from pedidos where id = $1 for update', [id])
+      const pedido = r.rows[0]
+      if (!pedido) throw new ErrorVisible('La venta no existe.')
+      const anterior: string = pedido.estado
+      if (anterior === nuevoEstado) return undefined
+
+      await c.query('update pedidos set estado = $2 where id = $1', [id, nuevoEstado])
+      let mensaje: string | undefined
+
+      if (nuevoEstado === 'cancelado') {
+        // El cupón que se usó en esta venta vuelve a quedar disponible
+        if (pedido.cupon_id) {
+          await c.query(
+            `update cupones set estado = 'disponible', usado_en = null, pedido_uso_id = null
+              where id = $1 and pedido_uso_id = $2`,
+            [pedido.cupon_id, id]
+          )
+        }
+        // El premio que generó esta venta se anula si todavía no se usó
+        const anulados = await c.query(
+          `update cupones set estado = 'anulado', nota = coalesce(nota || ' · ', '') || 'Anulado: se canceló la venta que lo generó'
+            where pedido_origen_id = $1 and estado = 'disponible' returning codigo`,
+          [id]
+        )
+        if (anulados.rowCount) mensaje = `Se anuló el cupón ${anulados.rows[0].codigo} que había ganado con esta venta.`
+      } else if (anterior === 'cancelado' && pedido.cupon_id) {
+        await c.query(
+          `update cupones set estado = 'usado', usado_en = now(), pedido_uso_id = $2
+            where id = $1 and estado = 'disponible'`,
+          [pedido.cupon_id, id]
+        )
+      }
+
+      // Devuelve o vuelve a descontar el stock y reevalúa el premio
+      await c.query('select procesar_pedido($1)', [id])
+      return mensaje
+    })
+    revalidatePath('/', 'layout')
+    return { ok: true, aviso }
+  } catch (err) {
+    if (err instanceof ErrorVisible) return { error: err.message }
+    return { error: mensajeError(err, 'No se pudo cambiar el estado.') }
+  }
 }
 
 export interface ClienteCaja {
@@ -172,38 +273,121 @@ export interface ClienteCaja {
 
 export async function buscarClientes(texto: string): Promise<ClienteCaja[]> {
   await verifySession()
-  const t = texto.trim().toLowerCase()
+  const t = texto.trim()
   if (t.length < 2) return []
   const soloDigitos = t.replace(/\D/g, '')
 
-  return MOCK_CLIENTES
-    .filter(c => {
-      const nombre = (c.nombre ?? '').toLowerCase()
-      const tel = c.telefono.replace(/\D/g, '')
-      return nombre.includes(t) || (soloDigitos.length >= 3 && tel.includes(soloDigitos))
-    })
-    .slice(0, 6)
-    .map(c => ({
-      id: c.id,
-      telefono: c.telefono,
-      nombre: c.nombre,
-      direccion_default: c.direccion_default,
-      compras_en_ciclo: c.compras_en_ciclo,
-      compras_necesarias: c.compras_necesarias,
-      programa_activo: MOCK_PROGRAMA_ACTIVO,
-      total_compras: c.compras,
-      cupones: MOCK_CUPONES_POR_VENCER
-        .filter(cu => cu.cliente_id === c.id)
-        .map(cu => ({
-          id: cu.id,
-          codigo: cu.codigo,
-          tipo: cu.tipo,
-          valor: cu.valor,
-          tamano: cu.tamano,
-          vence_en: cu.vence_en,
-          producto_id: 'prod-la-sazon',
-          producto_nombre: cu.producto_nombre,
-          producto_categoria: cu.producto_categoria,
-        })),
-    }))
+  return q<ClienteCaja>(
+    `select cl.id, cl.telefono, cl.nombre, cl.direccion_default,
+            v.compras_en_ciclo, v.compras_necesarias, v.programa_activo,
+            (select count(*) from pedidos p where p.cliente_id = cl.id and p.estado <> 'cancelado')::int as total_compras,
+            coalesce((
+              select json_agg(json_build_object(
+                       'id', cu.id, 'codigo', cu.codigo, 'tipo', cu.tipo, 'valor', cu.valor, 'tamano', cu.tamano,
+                       'vence_en', cu.vence_en, 'producto_id', cu.producto_id,
+                       'producto_nombre', p.nombre, 'producto_categoria', p.categoria)
+                     order by cu.creado_en)
+                from cupones cu left join productos p on p.id = cu.producto_id
+               where cu.cliente_id = cl.id and cu.estado = 'disponible' and (cu.vence_en is null or cu.vence_en > now())
+            ), '[]'::json) as cupones
+       from clientes cl
+       join v_progreso_fidelidad v on v.cliente_id = cl.id
+      where ($2 <> '' and regexp_replace(cl.telefono, '\\D', '', 'g') like '%' || $2 || '%')
+         or cl.nombre ilike '%' || $1 || '%'
+      order by cl.nombre nulls last
+      limit 6`,
+    [t, soloDigitos.length >= 3 ? soloDigitos : '']
+  )
 }
+
+function volverCaja(cat: string, extra = '') {
+  const c = cat.replace(/[^a-z_]/g, '') || 'hamburguesa'
+  return `/ventas/nueva?cat=${c}${extra}`
+}
+
+export async function agregarLineaTicket(formData: FormData): Promise<void> {
+  await verifySession()
+  const productoId = String(formData.get('producto_id') || '')
+  const tamanoRaw = String(formData.get('tamano') || 'simple')
+  const cat = String(formData.get('cat') || '')
+  const tamano: Tamano = tamanoRaw === 'doble' || tamanoRaw === 'triple' ? tamanoRaw : 'simple'
+  if (!productoId) redirect(volverCaja(cat, `&error=${encodeURIComponent('Elegí un producto.')}`))
+
+  const base = formData.getAll('base').map(String)
+  const lleva = new Set(formData.getAll('lleva').map(String))
+  const quita = base.filter(id => id && !lleva.has(id))
+  const cobrar = new Set(formData.getAll('cobrar').map(String))
+  const extras = formData.getAll('extra').map(String).filter(id => id && !quita.includes(id)).map(id => ({
+    id,
+    cobrar: cobrar.has(id),
+  }))
+  const nueva: LineaTicket = { producto_id: productoId, tamano, cantidad: 1, quita, extras }
+  const lineas = await leerTicket()
+  const reemplazar = Number(formData.get('reemplazar'))
+  if (Number.isInteger(reemplazar) && reemplazar >= 0 && reemplazar < lineas.length) {
+    nueva.cantidad = lineas[reemplazar].cantidad
+    lineas[reemplazar] = nueva
+  } else {
+    const i = lineas.findIndex(l => firmaLinea(l) === firmaLinea(nueva))
+    if (i >= 0) lineas[i].cantidad = Math.min(99, lineas[i].cantidad + 1)
+    else lineas.push(nueva)
+  }
+  await guardarTicket(lineas)
+  redirect(volverCaja(cat))
+}
+
+export async function cambiarLineaTicket(formData: FormData): Promise<void> {
+  await verifySession()
+  const cat = String(formData.get('cat') || '')
+  const idx = Number(formData.get('idx'))
+  const delta = Number(formData.get('delta'))
+  const lineas = await leerTicket()
+  if (Number.isInteger(idx) && lineas[idx] && Number.isFinite(delta)) {
+    lineas[idx].cantidad += delta
+    if (lineas[idx].cantidad <= 0) lineas.splice(idx, 1)
+    await guardarTicket(lineas)
+  }
+  redirect(volverCaja(cat))
+}
+
+export async function vaciarTicket(formData: FormData): Promise<void> {
+  await verifySession()
+  await guardarTicket([])
+  redirect(volverCaja(String(formData.get('cat') || '')))
+}
+
+export async function registrarVentaDesdeForm(formData: FormData): Promise<void> {
+  await verifySession()
+  const cat = String(formData.get('cat') || '')
+  const { items } = await resolverTicket(await leerTicket())
+  if (items.length === 0) redirect(volverCaja(cat, `&error=${encodeURIComponent('Agregá al menos un producto.')}`))
+
+  const canal = String(formData.get('canal') || 'mostrador')
+  const modalidad = String(formData.get('modalidad') || 'take_away')
+  const medio = String(formData.get('medio_pago') || 'efectivo')
+  const estado = String(formData.get('estado') || 'entregado')
+  const mesaRaw = String(formData.get('mesa') || '')
+  const mesa = mesaRaw ? Number(mesaRaw) : null
+  const telefono = String(formData.get('telefono') || '').trim()
+  const nombre = String(formData.get('nombre') || '').trim()
+  const direccion = String(formData.get('direccion') || '').trim()
+  const notas = String(formData.get('notas') || '').trim()
+
+  const r = await crearVenta({
+    cliente: telefono ? { telefono, nombre: nombre || null, direccion: null } : null,
+    canal,
+    modalidad,
+    medio_pago: medio,
+    estado,
+    direccion_entrega: modalidad === 'delivery' ? direccion : null,
+    notas: notas || null,
+    mesa: modalidad === 'salon' ? mesa : null,
+    items,
+    cupon_id: null,
+  })
+  if (!r.ok) redirect(volverCaja(cat, `&error=${encodeURIComponent(r.error ?? 'No se pudo registrar la venta.')}`))
+  await guardarTicket([])
+  redirect(`/ventas?vista=lista&periodo=hoy&ok=${r.numero}`)
+}
+
+class ErrorVisible extends Error {}

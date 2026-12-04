@@ -27,7 +27,7 @@ export default function LoginPage() {
             priority
             className="mx-auto mb-4"
           />
-          <p className="eyebrow mb-2">Preview · demo</p>
+          <p className="eyebrow mb-2">Local</p>
           <h1 className="font-display text-[2.4rem] font-extrabold tracking-tight text-[var(--ink)] leading-none">
             La <span className="text-[var(--gold)]">Sazón</span>
           </h1>
@@ -44,8 +44,8 @@ export default function LoginPage() {
               required
               autoFocus
               autoComplete="username"
-              placeholder="admin"
-              defaultValue="admin"
+              placeholder="demo@lasazon.com"
+              defaultValue="demo@lasazon.com"
               className="input"
             />
           </div>
@@ -57,8 +57,8 @@ export default function LoginPage() {
               type="password"
               required
               autoComplete="current-password"
-              placeholder="123"
-              defaultValue="123"
+              placeholder="lasazon2026"
+              defaultValue="lasazon2026"
               className="input"
             />
           </div>
@@ -71,7 +71,7 @@ export default function LoginPage() {
         </form>
 
         <p className="text-center text-[11px] text-[var(--ink-mute)] mt-5">
-          Demo mock · admin / 123
+          Local · demo@lasazon.com / lasazon2026
         </p>
       </div>
     </div>

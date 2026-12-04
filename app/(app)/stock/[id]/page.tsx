@@ -13,21 +13,23 @@ import {
   getPreciosInsumo,
   getUsosInsumo,
   sugerirPedidoInsumo,
-} from '@/lib/mock/stock'
+} from '@/lib/datos/stock'
 
 export const dynamic = 'force-dynamic'
 
 export default async function InsumoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const insumo = getInsumo(id)
+  const insumo = await getInsumo(id)
   if (!insumo) notFound()
 
   const desde = medianocheAR(13)
-  const recetas = getUsosInsumo(id)
-  const precios = getPreciosInsumo(id)
-  const movimientos = getMovimientosInsumo(id)
-  const consumoVals = getConsumoSerieInsumo(id)
-  const pedido = sugerirPedidoInsumo(id)
+  const [recetas, precios, movimientos, consumoVals, pedido] = await Promise.all([
+    getUsosInsumo(id),
+    getPreciosInsumo(id),
+    getMovimientosInsumo(id),
+    getConsumoSerieInsumo(id),
+    sugerirPedidoInsumo(id),
+  ])
 
   const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
   const serie = Array.from({ length: 14 }, (_, k) => {
@@ -90,14 +92,6 @@ export default async function InsumoPage({ params }: { params: Promise<{ id: str
           <p className="text-xs text-[var(--ink-soft)]">al ritmo de venta actual</p>
         </div>
       </div>
-
-      {insumo.en_camino > 0 && (
-        <div className="card px-5 py-3.5 border-[var(--info)]/30 text-sm">
-          Hay <b>{cantidad(insumo.en_camino, insumo.unidad)}</b> en camino
-          {insumo.en_camino_de ? ` de ${insumo.en_camino_de}` : ''}.{' '}
-          <Link href="/compras?filtro=por_recibir" className="link">Ver pedidos →</Link>
-        </div>
-      )}
 
       {recetas.length > 0 && (
         <div className="card">

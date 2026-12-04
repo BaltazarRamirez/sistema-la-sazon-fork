@@ -1,9 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { labelCategoria } from '@/lib/catalogo'
-import { getProducto, getReceta, MOCK_PRODUCTOS } from '@/lib/mock/menu'
+import { labelCategoria, TAMANOS, type Tamano } from '@/lib/catalogo'
+import { getProductoMenu, listarAgregados, listarInsumosMenu, listarProductosMenu, recetaDeProducto } from '@/lib/datos/menu'
 import { detallePromo } from '@/lib/mock/promos'
-import { MOCK_INSUMOS } from '@/lib/mock/stock'
 import HamburguesaArmada from '@/components/HamburguesaArmada'
 import EditorPromo from '@/components/EditorPromo'
 
@@ -11,18 +10,27 @@ export const dynamic = 'force-dynamic'
 
 const SIN_RECETA = new Set(['bebida', 'acompanamiento', 'postre'])
 
-export default async function RecetaPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function RecetaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ tamano?: string; editar?: string; aviso?: string; error?: string }>
+}) {
   const { id } = await params
-  const producto = getProducto(id)
+  const sp = await searchParams
+  const tamano = (TAMANOS as readonly string[]).includes(sp.tamano ?? '') ? sp.tamano as Tamano : undefined
+  const producto = await getProductoMenu(id)
   if (!producto) notFound()
 
-  const hermanos = MOCK_PRODUCTOS
+  const todos = await listarProductosMenu()
+  const hermanos = todos
     .filter(p => p.categoria === producto.categoria && p.id !== producto.id && p.activo)
     .slice(0, 8)
 
   if (producto.categoria === 'promo') {
     const det = detallePromo(id)
-    const catalogo = MOCK_PRODUCTOS.map(p => ({
+    const catalogo = todos.map(p => ({
       id: p.id,
       categoria: p.categoria,
       nombre: p.nombre,
@@ -106,14 +114,11 @@ export default async function RecetaPage({ params }: { params: Promise<{ id: str
     )
   }
 
-  const receta = getReceta(id)
-  const insumos = MOCK_INSUMOS.map(i => ({
-    id: i.id,
-    nombre: i.nombre,
-    unidad: i.unidad,
-    costo_unitario: i.costo_unitario,
-    stock_actual: i.stock_actual,
-  }))
+  const [receta, insumos, extras] = await Promise.all([
+    recetaDeProducto(id),
+    listarInsumosMenu(),
+    listarAgregados(producto.categoria === 'pizzita' ? 'pizzita' : 'hamburguesa'),
+  ])
 
   return (
     <div className="space-y-6">
@@ -129,15 +134,27 @@ export default async function RecetaPage({ params }: { params: Promise<{ id: str
         {!producto.activo && <span className="chip chip-neutral">Desactivado</span>}
       </div>
 
-      {receta.length === 0 ? (
-        <div className="card px-6 py-10 text-center sub">Todavía no hay receta cargada para este producto.</div>
+      {receta.length === 0 && sp.editar !== '1' ? (
+        <div className="card px-6 py-10 text-center space-y-3">
+          <p className="sub">Todavía no hay receta cargada para este producto.</p>
+          <Link href={`/menu/${producto.id}?editar=1`} className="btn btn-primary">Cargar receta</Link>
+        </div>
       ) : (
-        <HamburguesaArmada producto={producto} receta={receta} insumos={insumos} />
+        <HamburguesaArmada
+          producto={producto}
+          receta={receta}
+          insumos={insumos}
+          extras={extras}
+          tamanoInicial={tamano}
+          editandoInicial={sp.editar === '1'}
+          avisoInicial={sp.aviso}
+          errorInicial={sp.error}
+        />
       )}
 
       {hermanos.length > 0 && (
         <div>
-          <p className="eyebrow mb-2">Otras {labelCategoria(producto.categoria).toLowerCase()}s</p>
+          <p className="eyebrow mb-2">Otras {labelCategoria(producto.categoria).toLowerCase()}</p>
           <div className="flex flex-wrap gap-2">
             {hermanos.map(p => (
               <Link key={p.id} href={`/menu/${p.id}`} className="chip chip-neutral hover:border-[var(--gold)]/40 transition-colors">

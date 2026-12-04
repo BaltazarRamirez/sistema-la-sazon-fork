@@ -183,6 +183,11 @@ table, .tabular {
     font-size: 0.875rem;
     color: var(--ink);
     background: var(--char);
+    color-scheme: dark;
+  }
+  select.input option {
+    color: var(--ink);
+    background: var(--char-raised, #1c1916);
   }
   .input:focus {
     outline: 2px solid color-mix(in srgb, var(--ember) 45%, transparent);
@@ -260,3 +265,4 @@ table, .tabular {
     border-radius: 999px;
   }
 }
+

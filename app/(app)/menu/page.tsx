@@ -2,9 +2,8 @@ import Link from 'next/link'
 import TablaMenu from '@/components/TablaMenu'
 import TablaAgregados from '@/components/TablaAgregados'
 import CartaQrAdmin from '@/components/CartaQrAdmin'
-import { listAgregados } from '@/lib/mock/agregados'
-import { MOCK_PRODUCTOS } from '@/lib/mock/menu'
-import { cantidadItemsPromo } from '@/lib/mock/promos'
+import { MensajeError } from '@/components/ui'
+import { listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,18 +18,19 @@ type Seccion = (typeof SECCIONES)[number]['id']
 export default async function MenuPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vista?: string }>
+  searchParams: Promise<{ vista?: string; nuevo?: string; editar?: string; aviso?: string; error?: string }>
 }) {
-  const { vista } = await searchParams
+  const sp = await searchParams
+  const { vista } = sp
   const seccion: Seccion = SECCIONES.some(s => s.id === vista) ? (vista as Seccion) : 'productos'
 
-  const productos = MOCK_PRODUCTOS
+  const productos = await listarProductosMenu()
   /** Bebidas, acompañamientos, promos y postres no llevan receta de cocina. */
   const sinRecetaCats = new Set(['bebida', 'acompanamiento', 'postre', 'promo'])
   const sinReceta = productos.filter(
     p => p.activo && p.insumos_en_receta === 0 && !sinRecetaCats.has(p.categoria),
   )
-  const agregados = listAgregados(true)
+  const agregados = await listarAgregados(undefined, true)
 
   const sub =
     seccion === 'agregados'
@@ -62,6 +62,14 @@ export default async function MenuPage({
         ))}
       </div>
 
+      {sp.aviso === 'producto' && (
+        <div className="card px-4 py-2.5 text-sm bg-[var(--ok-bg)] border-[var(--ok)]/30 text-[var(--ok)]">Producto guardado.</div>
+      )}
+      {sp.aviso === 'agregado' && (
+        <div className="card px-4 py-2.5 text-sm bg-[var(--ok-bg)] border-[var(--ok)]/30 text-[var(--ok)]">Agregado guardado.</div>
+      )}
+      {sp.error && seccion !== 'productos' && seccion !== 'agregados' && <MensajeError error={sp.error} />}
+
       {seccion === 'productos' && (
         <>
           {sinReceta.length > 0 && (
@@ -72,14 +80,21 @@ export default async function MenuPage({
           )}
           <TablaMenu
             productos={productos}
-            contenidoPromo={Object.fromEntries(
-              productos.filter(p => p.categoria === 'promo').map(p => [p.id, cantidadItemsPromo(p.id)]),
-            )}
+            editando={sp.editar ? productos.find(p => p.id === sp.editar) ?? null : null}
+            nuevo={sp.nuevo === '1'}
+            error={sp.error}
           />
         </>
       )}
 
-      {seccion === 'agregados' && <TablaAgregados items={agregados} />}
+      {seccion === 'agregados' && (
+        <TablaAgregados
+          items={agregados}
+          editando={sp.editar ? agregados.find(a => a.id === sp.editar) ?? null : null}
+          nuevo={sp.nuevo === '1'}
+          error={sp.error}
+        />
+      )}
 
       {seccion === 'carta' && <CartaQrAdmin />}
     </div>

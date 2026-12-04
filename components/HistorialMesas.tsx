@@ -1,10 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ESTADO_COLOR, ESTADO_LABEL, labelTamano } from '@/lib/catalogo'
 import { fechaHora, pesos } from '@/lib/formato'
 import type { ResumenMesa } from '@/lib/mock/ventas'
+
+function qrUrl(data: string) {
+  return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data=${encodeURIComponent(data)}`
+}
 
 const TOTAL_MESAS = 12
 
@@ -13,9 +17,14 @@ export default function HistorialMesas({ mesas }: { mesas: ResumenMesa[] }) {
   const conDatos = mesas.filter(m => m.pedidos.length > 0)
   const primeraConDatos = conDatos[0]?.mesa ?? null
   const [abierta, setAbierta] = useState<number | null>(primeraConDatos)
+  const [verQr, setVerQr] = useState(false)
+  const [origin, setOrigin] = useState('')
+
+  useEffect(() => { setOrigin(window.location.origin) }, [])
 
   const detalle = abierta != null ? porNumero.get(abierta) ?? null : null
   const vacia = abierta != null && !detalle
+  const urlMesa = abierta != null && origin ? `${origin}/carta?mesa=${abierta}` : ''
 
   return (
     <div className="space-y-5">
@@ -32,10 +41,13 @@ export default function HistorialMesas({ mesas }: { mesas: ResumenMesa[] }) {
             : 0
 
           return (
+            <div key={n} className="contents">
             <button
-              key={n}
               type="button"
-              onClick={() => setAbierta(n)}
+              onClick={() => {
+                setAbierta(n)
+                setVerQr(false)
+              }}
               className={`aspect-square rounded-2xl border p-3 flex flex-col text-left transition-colors ${
                 activa
                   ? 'border-[var(--gold)] bg-[var(--gold)]/12 ring-1 ring-[var(--gold)]/40'
@@ -84,25 +96,36 @@ export default function HistorialMesas({ mesas }: { mesas: ResumenMesa[] }) {
                 </div>
               )}
             </button>
-          )
-        })}
-      </div>
-
-      {abierta != null && (
-        <div className="card overflow-hidden anim-fade-up">
+            {abierta === n && (
+              <div className="col-span-full card overflow-hidden anim-fade-up">
           <div className="card-head flex-wrap gap-2">
             <div>
               <h2 className="h2">Mesa {abierta}</h2>
               <p className="text-xs text-[var(--ink-soft)] mt-0.5">
                 {vacia
                   ? 'Todavía no pidieron nada en esta mesa'
-                  : <>Historial · total a cobrar <b className="tabular text-[var(--gold)]">{pesos(detalle!.total)}</b></>}
+                  : <>Pedido de la mesa · total a cobrar <b className="tabular text-[var(--gold)]">{pesos(detalle!.total)}</b></>}
               </p>
             </div>
-            <Link href={`/carta?mesa=${abierta}`} target="_blank" className="btn btn-sm">
-              Abrir carta QR
-            </Link>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setVerQr(v => !v)} className="btn btn-sm btn-primary">
+                {verQr ? 'Ocultar QR' : 'QR de la mesa'}
+              </button>
+              <Link href={`/carta?mesa=${abierta}`} target="_blank" className="btn btn-sm">
+                Abrir carta
+              </Link>
+            </div>
           </div>
+          {verQr && urlMesa && (
+            <div className="px-5 py-4 border-b border-[var(--line-soft)] flex flex-wrap items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrUrl(urlMesa)} alt={`QR mesa ${abierta}`} width={140} height={140} className="rounded-xl bg-white p-2" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">QR mesa {abierta}</p>
+                <p className="text-xs text-[var(--ink-soft)] mt-1 break-all">{urlMesa}</p>
+              </div>
+            </div>
+          )}
 
           {vacia ? (
             <div className="px-6 py-10 text-center space-y-2">
@@ -147,7 +170,11 @@ export default function HistorialMesas({ mesas }: { mesas: ResumenMesa[] }) {
             </>
           )}
         </div>
-      )}
+            )}
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

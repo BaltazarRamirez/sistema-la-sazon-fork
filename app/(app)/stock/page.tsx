@@ -3,7 +3,7 @@ import { cantidad, fechaHora, pesos } from '@/lib/formato'
 import { TIPO_MOVIMIENTO, labelTamano, tamanosDe } from '@/lib/catalogo'
 import TablaStock from '@/components/TablaStock'
 import KpiCard from '@/components/KpiCard'
-import { MOCK_INSUMOS, MOCK_MOVIMIENTOS, MOCK_PRODUCCION, sugerirPedidoInsumo } from '@/lib/mock/stock'
+import { listarInsumos, listarMovimientos, listarProduccion } from '@/lib/datos/stock'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,15 +23,16 @@ export default async function StockPage({
   const { vista } = await searchParams
   const seccion: Seccion = SECCIONES.some(s => s.id === vista) ? (vista as Seccion) : 'insumos'
 
-  const insumos = MOCK_INSUMOS
-  const produccion = MOCK_PRODUCCION
-  const movimientos = MOCK_MOVIMIENTOS
+  const [insumos, produccion, movimientos] = await Promise.all([
+    listarInsumos(),
+    listarProduccion(),
+    listarMovimientos(),
+  ])
 
   const activos = insumos.filter(i => i.activo)
   const valorStock = activos.reduce((acc, i) => acc + Math.max(0, i.stock_actual) * i.costo_unitario, 0)
   const bajos = activos.filter(i => i.stock_actual <= i.stock_minimo)
   const sinStock = activos.filter(i => i.stock_actual <= 0)
-  const enCamino = activos.filter(i => i.en_camino > 0)
 
   const porProducto = new Map<string, { nombre: string; categoria: string; tamanos: Record<string, { posibles: number; limitante: string }> }>()
   for (const f of produccion) {
@@ -52,11 +53,10 @@ export default async function StockPage({
         <Link href="/compras?nueva=1" className="btn btn-primary">+ Cargar compra</Link>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <KpiCard label="Valor del stock" value={pesos(valorStock)} hint="a último costo de compra" accent="ink" />
         <KpiCard label="Bajo el mínimo" value={String(bajos.length)} hint={bajos.length ? bajos.slice(0, 3).map(b => b.nombre).join(', ') : 'Todo en orden'} accent={bajos.length ? 'danger' : 'ok'} />
         <KpiCard label="Sin stock" value={String(sinStock.length)} hint={sinStock.length ? sinStock.map(b => b.nombre).join(', ') : 'Ninguno'} accent={sinStock.length ? 'danger' : 'ok'} />
-        <KpiCard label="Insumos en camino" value={String(enCamino.length)} hint="compras pedidas sin recibir" accent="neutral" />
       </div>
 
       {bajos.length > 0 && (
@@ -68,7 +68,9 @@ export default async function StockPage({
           <ul className="divide-y divide-[var(--line-soft)] max-h-[160px] overflow-y-auto">
             {[...bajos].sort((a, b) => a.stock_actual / (a.stock_minimo || 1) - b.stock_actual / (b.stock_minimo || 1)).map(i => {
               const dias = i.consumo_diario > 0 ? Math.max(0, i.stock_actual) / i.consumo_diario : null
-              const pedido = sugerirPedidoInsumo(i.id)
+              const pedido = i.mejor_proveedor_id
+                ? { proveedor_id: i.mejor_proveedor_id }
+                : null
               return (
                 <li key={i.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div>
@@ -77,16 +79,14 @@ export default async function StockPage({
                     {dias != null && <span className="text-[var(--danger)] font-medium"> · alcanza para {dias < 1 ? 'menos de 1 día' : `~${Math.floor(dias)} ${Math.floor(dias) === 1 ? 'día' : 'días'}`}</span>}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-[var(--ink-soft)] text-right">
-                    {pedido && i.en_camino <= 0 && (
+                    {pedido && (
                       <Link href={`/compras?nueva=1&proveedor=${pedido.proveedor_id}`} className="btn btn-sm btn-primary">
-                        Pedir
+                        Cargar compra
                       </Link>
                     )}
-                    {i.en_camino > 0
-                      ? <span className="chip chip-info">En camino: {cantidad(i.en_camino, i.unidad)} de {i.en_camino_de}</span>
-                      : i.mejor_proveedor
-                        ? <>Más barato: <b>{i.mejor_proveedor}</b> a {pesos(i.mejor_precio)}/{i.unidad_compra}</>
-                        : 'Sin proveedor cargado'}
+                    {i.mejor_proveedor
+                      ? <>Más barato: <b>{i.mejor_proveedor}</b> a {pesos(i.mejor_precio)}/{i.unidad_compra}</>
+                      : 'Sin proveedor cargado'}
                   </div>
                 </li>
               )

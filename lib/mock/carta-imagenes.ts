@@ -43,7 +43,14 @@ export const CARTA_IMAGENES: Record<string, string> = {
   'promo-clasica-doble': '/carta/burger-5.jpg',
 }
 
-export function imagenCarta(productoId: string, categoria: string): string {
+/** "Jamón y Morrones" → "prod-jamon-y-morrones" (los productos de la base tienen id uuid). */
+function claveNombre(nombre: string): string {
+  return 'prod-' + nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
+export function imagenCarta(productoId: string, categoria: string, nombre?: string): string {
   return CARTA_IMAGENES[productoId]
+    ?? (nombre ? CARTA_IMAGENES[claveNombre(nombre)] : undefined)
     ?? (categoria === 'hamburguesa' ? '/carta/burger-1.jpg' : '/carta/pizza-1.jpg')
 }

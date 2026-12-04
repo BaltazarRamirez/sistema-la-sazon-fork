@@ -1,16 +1,19 @@
 import Link from 'next/link'
-import { duracionHoras, fecha, linkWhatsApp, num, pesos } from '@/lib/formato'
-import type { ProveedorScore } from '@/lib/proveedores'
+import { fecha, linkWhatsApp, num, pesos } from '@/lib/formato'
+import { getProveedoresScore, type ProveedorScore } from '@/lib/proveedores'
 import { BotonNuevoProveedor } from '@/components/Proveedores'
 import CompararPrecios from '@/components/CompararPrecios'
-import { chipVelocidad } from '@/lib/score'
-import { MOCK_AHORRO_COMPARAR, MOCK_PRECIOS_COMPARAR, MOCK_PROVEEDORES } from '@/lib/mock/proveedores'
+import { listarPreciosComparar } from '@/lib/datos/proveedores'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ProveedoresPage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
   const { vista } = await searchParams
   const comparar = vista === 'comparar'
+  const [proveedores, precios] = await Promise.all([
+    getProveedoresScore(),
+    comparar ? listarPreciosComparar() : Promise.resolve([]),
+  ])
 
   return (
     <div className="space-y-6">
@@ -28,24 +31,23 @@ export default async function ProveedoresPage({ searchParams }: { searchParams: 
       </div>
 
       {comparar ? (
-        <CompararPrecios precios={MOCK_PRECIOS_COMPARAR} ahorro={MOCK_AHORRO_COMPARAR} />
+        <CompararPrecios precios={precios} />
       ) : (
-        <Lista />
+        <Lista proveedores={proveedores} />
       )}
     </div>
   )
 }
 
-function Lista() {
-  const proveedores = [...MOCK_PROVEEDORES].sort((a, b) => {
+function Lista({ proveedores: lista }: { proveedores: ProveedorScore[] }) {
+  const proveedores = [...lista].sort((a, b) => {
     if (a.activo !== b.activo) return a.activo ? -1 : 1
     return a.nombre.localeCompare(b.nombre)
   })
 
   const deuda = proveedores.reduce((a, p) => a + p.deuda, 0)
+  const comprado30 = proveedores.reduce((a, p) => a + p.gastado_30d, 0)
   const pagado30 = proveedores.reduce((a, p) => a + Math.max(0, p.gastado_30d - p.deuda), 0)
-  const enCamino = proveedores.reduce((a, p) => a + p.pendientes, 0)
-  const atrasadas = proveedores.reduce((a, p) => a + p.atrasadas, 0)
 
   if (proveedores.length === 0) {
     return <div className="card px-6 py-10 text-center sub">Todavía no hay proveedores. Cargá el primero con el botón de arriba.</div>
@@ -56,7 +58,7 @@ function Lista() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <ResumenKpi label="Pagado · 30 días" value={pesos(pagado30)} hint="compras recibidas ya saldadas" tone="ok" />
         <ResumenKpi label="Sin pagar" value={pesos(deuda)} hint={deuda > 0 ? 'deuda abierta' : 'al día'} tone={deuda > 0 ? 'danger' : 'ok'} />
-        <ResumenKpi label="Pedidos en camino" value={String(enCamino)} hint={atrasadas ? `${atrasadas} atrasado${atrasadas > 1 ? 's' : ''}` : 'sin atrasos'} tone={atrasadas ? 'danger' : 'ink'} />
+        <ResumenKpi label="Comprado · 30 días" value={pesos(comprado30)} hint="suma de las compras cargadas" tone="ink" />
         <ResumenKpi label="Proveedores" value={String(proveedores.filter(p => p.activo).length)} hint={`${proveedores.filter(p => p.deuda > 0).length} con deuda`} tone="ink" />
       </div>
 
@@ -89,7 +91,6 @@ function ResumenKpi({
 }
 
 function TarjetaProveedor({ p }: { p: ProveedorScore }) {
-  const vel = chipVelocidad(p)
   const wa = linkWhatsApp(p.telefono, `Hola${p.contacto ? ' ' + p.contacto : ''}! Te escribo de La Sazón.`)
   const pagadoEstimado = Math.max(0, p.gastado_30d - (p.deuda > 0 ? Math.min(p.deuda, p.gastado_30d) : 0))
 
@@ -99,18 +100,18 @@ function TarjetaProveedor({ p }: { p: ProveedorScore }) {
         <div>
           <Link href={`/proveedores/${p.id}`} className="font-display text-[19px] font-semibold hover:underline">{p.nombre}</Link>
           <p className="text-xs text-[var(--ink-soft)]">
-            {[p.rubro, p.dias_entrega && `entrega ${p.dias_entrega}`, p.condicion_pago && `pago ${/^\d/.test(p.condicion_pago) ? 'a ' : ''}${p.condicion_pago.toLowerCase()}`]
+            {[p.rubro, p.condicion_pago && `pago ${/^\d/.test(p.condicion_pago) ? 'a ' : ''}${p.condicion_pago.toLowerCase()}`]
               .filter(Boolean).join(' · ') || 'Sin datos'}
           </p>
         </div>
         <div className="flex gap-1.5">
           {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="btn btn-sm">WhatsApp</a>}
-          <Link href={`/compras?nueva=1&proveedor=${p.id}`} className="btn btn-sm btn-primary">Pedir</Link>
+          <Link href={`/compras?nueva=1&proveedor=${p.id}`} className="btn btn-sm btn-primary">Cargar compra</Link>
         </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-        <Metrica titulo="Pagado 30d" ayuda={`${p.compras_recibidas} entregas`}>
+        <Metrica titulo="Pagado 30d" ayuda={`${p.compras_recibidas} compras`}>
           <b className="tabular text-[var(--ok)]">{pesos(pagadoEstimado)}</b>
         </Metrica>
         <Metrica titulo="Sin pagar" ayuda={p.deuda > 0 ? 'deuda abierta' : 'al día'}>
@@ -119,19 +120,12 @@ function TarjetaProveedor({ p }: { p: ProveedorScore }) {
         <Metrica titulo="Comprado 30d" ayuda={p.ultima_compra ? `última ${fecha(p.ultima_compra)}` : 'sin compras'}>
           <b className="tabular">{pesos(p.gastado_30d)}</b>
         </Metrica>
-        <Metrica titulo="Velocidad" ayuda={p.demora_prometida_horas != null ? `promete ${duracionHoras(p.demora_prometida_horas)}` : 'sin demora prometida'}>
-          <span className={`chip ${vel.color}`}>{vel.texto}</span>
+        <Metrica titulo="Insumos" ayuda="en su lista de precios">
+          <b className="tabular">{p.insumos_en_lista}</b>
         </Metrica>
       </div>
 
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[var(--ink-soft)] border-t border-[var(--paper-line)] pt-3">
-        {p.a_tiempo_pct != null && <span>A tiempo: <b className="text-[var(--ink)] tabular">{num(p.a_tiempo_pct, 0)}%</b></span>}
-        {p.cumplimiento_pct != null && <span>Completa: <b className="text-[var(--ink)] tabular">{num(p.cumplimiento_pct, 0)}%</b></span>}
-        {p.pendientes > 0 && (
-          <span className={p.atrasadas ? 'text-[var(--danger)]' : ''}>
-            {p.pendientes} pedido{p.pendientes > 1 ? 's' : ''} en camino{p.atrasadas ? ` (${p.atrasadas} atrasado)` : ''}
-          </span>
-        )}
         {p.comparables > 0 && (
           <span>Precio: {p.mas_barato_en}/{p.comparables} más barato{p.sobreprecio_pct != null && p.sobreprecio_pct >= 1 ? ` · +${num(p.sobreprecio_pct, 0)}% vs mínimo` : ''}</span>
         )}

@@ -1,12 +1,12 @@
 'use client'
 
 import Image from 'next/image'
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { crearPedidoCarta } from '@/app/actions/carta'
 import { CATEGORIAS, labelTamano, precioDe, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { pesos } from '@/lib/formato'
 import { imagenCarta } from '@/lib/mock/carta-imagenes'
-import { precioMods, resumenMods, type ModLinea } from '@/lib/mock/agregados'
+import { precioMods, resumenMods, type AgregadoDef, type ModLinea } from '@/lib/mock/agregados'
 import { detallePromo } from '@/lib/mock/promos'
 import type { CapaVisual, LineaRecetaMock } from '@/lib/mock/menu'
 import type { ProductoMenu } from '@/components/TablaMenu'
@@ -77,11 +77,18 @@ export default function CartaPedido({
   categorias,
   mesa,
   recetas,
+  agregadosHamburguesa,
+  agregadosPizzita,
+  totalMesa = 0,
 }: {
   productos: ProductoMenu[]
   categorias: string[]
   mesa: number | null
   recetas: Record<string, LineaRecetaMock[]>
+  agregadosHamburguesa?: AgregadoDef[]
+  agregadosPizzita?: AgregadoDef[]
+  /** Lo que la mesa ya pidió antes (para mostrar la cuenta acumulada). */
+  totalMesa?: number
 }) {
   const modo = mesa != null ? 'mesa' : 'whatsapp'
   const [carrito, setCarrito] = useState<Linea[]>([])
@@ -98,6 +105,38 @@ export default function CartaPedido({
   const [error, setError] = useState<string | null>(null)
   const [listo, setListo] = useState<{ numero: number; total: number } | null>(null)
   const [pending, startTransition] = useTransition()
+  const [aviso, setAviso] = useState<string | null>(null)
+  const avisoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const claveCarrito = `carta-carrito-${mesa ?? 'whatsapp'}`
+  const cargado = useRef(false)
+
+  // El carrito sobrevive a una recarga de la página (sólo en este celular).
+  useEffect(() => {
+    try {
+      const guardado = localStorage.getItem(claveCarrito)
+      if (guardado) {
+        const lineas = JSON.parse(guardado) as Linea[]
+        // Se lee después de hidratar: en el servidor no hay localStorage.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (Array.isArray(lineas)) setCarrito(lineas.filter(l => productos.some(p => p.id === l.producto_id)))
+      }
+    } catch {}
+    cargado.current = true
+  }, [claveCarrito, productos])
+
+  useEffect(() => {
+    if (!cargado.current) return
+    try {
+      if (carrito.length) localStorage.setItem(claveCarrito, JSON.stringify(carrito))
+      else localStorage.removeItem(claveCarrito)
+    } catch {}
+  }, [carrito, claveCarrito])
+
+  function avisar(texto: string) {
+    setAviso(texto)
+    if (avisoTimer.current) clearTimeout(avisoTimer.current)
+    avisoTimer.current = setTimeout(() => setAviso(null), 2200)
+  }
 
   const total = useMemo(() => carrito.reduce((a, l) => a + l.precio * l.cantidad, 0), [carrito])
   const unidades = useMemo(() => carrito.reduce((a, l) => a + l.cantidad, 0), [carrito])
@@ -113,7 +152,8 @@ export default function CartaPedido({
   }
 
   function pushLinea(linea: Omit<Linea, 'key'> & { key?: string }) {
-    const key = linea.key ?? `${linea.producto_id}-${linea.tamano}-${keyMods(linea.mods)}-${linea.promo_nombre ?? ''}-${Date.now()}`
+    // Misma clave = mismo producto armado igual: se suma la cantidad en vez de repetir la fila.
+    const key = linea.key ?? `${linea.producto_id}-${linea.tamano}-${keyMods(linea.mods)}`
     setCarrito(prev => {
       if (!linea.promo_nombre) {
         const hit = prev.find(l => l.key === key)
@@ -146,8 +186,8 @@ export default function CartaPedido({
     })
     setDetalle(null)
     setEditando(null)
-    setAbierto(true)
     setError(null)
+    avisar(`${p.nombre} agregado al carrito`)
   }
 
   function confirmarEdicion(mods: ModLinea[]) {
@@ -158,17 +198,20 @@ export default function CartaPedido({
       const extra = precioMods(mods)
       const resumen = resumenMods(mods)
       const nuevaKey = `${editando.producto.id}-${editando.tamano}-${keyMods(mods)}`
-      setCarrito(prev => prev.map(l => {
-        if (l.key !== editando.key) return l
-        return {
-          ...l,
-          key: nuevaKey,
-          precio: precioBase + extra,
-          mods,
-          mods_resumen: resumen,
-          extra,
+      setCarrito(prev => {
+        const editada = prev.find(l => l.key === editando.key)
+        if (!editada) return prev
+        const igual = prev.find(l => l.key === nuevaKey && l.key !== editando.key)
+        // Si quedó igual a otra fila del carrito, se juntan.
+        if (igual) {
+          return prev
+            .filter(l => l.key !== editando.key)
+            .map(l => (l.key === nuevaKey ? { ...l, cantidad: Math.min(99, l.cantidad + editada.cantidad) } : l))
         }
-      }))
+        return prev.map(l => (l.key === editando.key
+          ? { ...l, key: nuevaKey, precio: precioBase + extra, mods, mods_resumen: resumen, extra }
+          : l))
+      })
       setEditando(null)
       setAbierto(true)
       return
@@ -197,9 +240,7 @@ export default function CartaPedido({
           producto_id: l.producto_id,
           tamano: l.tamano,
           cantidad: l.cantidad,
-          extra: l.extra,
-          mods_resumen: l.mods_resumen || null,
-          precio_override: l.precio_override ?? null,
+          mods: l.mods.map(m => ({ insumo_id: m.insumo_id, accion: m.accion })),
         })),
       })
       if (!r.ok) {
@@ -240,7 +281,7 @@ export default function CartaPedido({
 
           <ul className={esDestacado ? 'space-y-5' : 'space-y-3'}>
             {itemsFiltro.map(p => {
-              const img = imagenCarta(p.id, p.categoria)
+              const img = imagenCarta(p.id, p.categoria, p.nombre)
               const tamanos = tamanosDe(p.categoria).filter(t => precioDe(p, t) != null)
               const desde = Math.min(...tamanos.map(t => precioDe(p, t)!))
 
@@ -344,7 +385,7 @@ export default function CartaPedido({
           >
             <div className="relative aspect-[16/10] overflow-hidden">
               <Image
-                src={imagenCarta(detalle.id, detalle.categoria)}
+                src={imagenCarta(detalle.id, detalle.categoria, detalle.nombre)}
                 alt={detalle.nombre}
                 fill
                 sizes="560px"
@@ -381,7 +422,7 @@ export default function CartaPedido({
                       return (
                         <li key={`${it.producto_id}-${i}`} className="flex items-center gap-3">
                           <div className="relative w-12 h-12 rounded-lg overflow-hidden shrink-0">
-                            <Image src={imagenCarta(p.id, p.categoria)} alt="" fill sizes="48px" className="object-cover" />
+                            <Image src={imagenCarta(p.id, p.categoria, p.nombre)} alt="" fill sizes="48px" className="object-cover" />
                           </div>
                           <div className="min-w-0">
                             <p className="text-sm font-semibold truncate">{p.nombre}</p>
@@ -483,8 +524,8 @@ export default function CartaPedido({
                 key: `promo-${armarPromo.id}-${l.producto_id}-${keyMods(l.mods)}-${Math.random().toString(36).slice(2, 7)}`,
               })
             }
+            avisar(`${armarPromo.nombre} agregada al carrito`)
             setArmarPromo(null)
-            setAbierto(true)
             setError(null)
           }}
         />
@@ -495,6 +536,7 @@ export default function CartaPedido({
           producto={editando.producto}
           tamano={editando.tamano}
           receta={recetas[editando.producto.id] ?? []}
+          agregados={agregadosHamburguesa}
           inicial={editando.inicial}
           modoCliente
           confirmarLabel={editando.key ? 'Guardar cambios' : 'Agregar al pedido'}
@@ -513,6 +555,7 @@ export default function CartaPedido({
           producto={editando.producto}
           tamano={editando.tamano}
           receta={recetas[editando.producto.id] ?? []}
+          agregados={agregadosPizzita}
           inicial={editando.inicial}
           modoCliente
           confirmarLabel={editando.key ? 'Guardar cambios' : 'Agregar al pedido'}
@@ -526,6 +569,21 @@ export default function CartaPedido({
         />
       )}
 
+      {aviso && (
+        <div
+          role="status"
+          className="fixed inset-x-0 z-30 px-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] pointer-events-none anim-fade-up"
+        >
+          <div className="mx-auto max-w-xl flex items-center gap-3 rounded-xl border border-[var(--ok)]/30 bg-[var(--char)] px-4 py-2.5 text-sm shadow-[0_10px_30px_rgba(0,0,0,0.4)] pointer-events-auto">
+            <span className="text-[var(--ok)] font-bold">✓</span>
+            <span className="flex-1 min-w-0 truncate">{aviso}</span>
+            <button type="button" className="link text-xs shrink-0" onClick={() => { setAviso(null); setAbierto(true) }}>
+              Ver carrito
+            </button>
+          </div>
+        </div>
+      )}
+
       {unidades > 0 && (
         <div className="fixed bottom-0 inset-x-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
@@ -534,7 +592,7 @@ export default function CartaPedido({
             className="mx-auto max-w-xl w-full flex items-center justify-between gap-3 rounded-2xl bg-[var(--ember)] text-[var(--ink)] px-5 py-3.5 shadow-[0_10px_40px_rgba(0,0,0,0.45)] font-semibold text-sm"
           >
             <span className="chip bg-black/20 text-[var(--ink)] border-0">{unidades}</span>
-            <span className="flex-1 text-left">{modo === 'mesa' ? 'Ver pedido de mesa' : 'Pedir por WhatsApp'}</span>
+            <span className="flex-1 text-left">Ver carrito</span>
             <span className="tabular">{pesos(total)}</span>
           </button>
         </div>
@@ -549,12 +607,12 @@ export default function CartaPedido({
             <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">
               <div>
                 <h2 className="font-display text-lg font-semibold">
-                  {modo === 'mesa' ? `Pedido · Mesa ${mesa}` : 'Pedido por WhatsApp'}
+                  {modo === 'mesa' ? `Tu carrito · Mesa ${mesa}` : 'Tu carrito'}
                 </h2>
                 <p className="text-xs text-[var(--ink-soft)] mt-0.5">
                   {modo === 'mesa'
-                    ? 'Entra a Ventas como pendiente. Cuando cobran, confirman el pago.'
-                    : 'Se carga en el sistema y se abre el chat con el pedido armado.'}
+                    ? 'Armá todo lo que quieras y envialo junto. Después podés seguir pidiendo.'
+                    : 'Armá todo el pedido y envialo junto por WhatsApp.'}
                 </p>
               </div>
               <button type="button" onClick={() => setAbierto(false)} className="text-[var(--ink-soft)] text-xl px-1" aria-label="Cerrar">×</button>
@@ -570,7 +628,7 @@ export default function CartaPedido({
                     return (
                       <li key={l.key} className="flex items-start gap-2 text-sm">
                         <div className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 mt-0.5">
-                          <Image src={imagenCarta(l.producto_id, l.categoria)} alt="" fill sizes="44px" className="object-cover" />
+                          <Image src={imagenCarta(l.producto_id, l.categoria, l.nombre)} alt="" fill sizes="44px" className="object-cover" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="font-medium truncate">{l.nombre}</p>
@@ -625,18 +683,39 @@ export default function CartaPedido({
 
               {error && <p className="text-[var(--danger)] text-xs" role="alert">{error}</p>}
 
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <p className="font-display text-xl font-bold tabular">{pesos(total)}</p>
+              <div className="space-y-1 pt-1 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[var(--ink-soft)]">Este pedido</span>
+                  <span className="font-display text-xl font-bold tabular">{pesos(total)}</span>
+                </div>
+                {modo === 'mesa' && totalMesa > 0 && (
+                  <>
+                    <div className="flex items-center justify-between gap-3 text-[var(--ink-soft)]">
+                      <span>Ya pedido en la mesa</span>
+                      <span className="tabular">{pesos(totalMesa)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[var(--ink-soft)]">Cuenta de la mesa</span>
+                      <span className="tabular font-semibold text-[var(--gold)]">{pesos(totalMesa + total)}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row gap-2">
+                <button type="button" onClick={() => setAbierto(false)} className="btn flex-1">
+                  Seguir agregando
+                </button>
                 <button
                   type="button"
                   disabled={pending || carrito.length === 0}
                   onClick={enviar}
-                  className="btn btn-ember"
+                  className="btn btn-ember flex-1"
                 >
                   {pending
                     ? 'Enviando…'
                     : modo === 'mesa'
-                      ? 'Enviar pedido'
+                      ? `Enviar pedido · ${unidades} ${unidades === 1 ? 'producto' : 'productos'}`
                       : 'Enviar y abrir WhatsApp'}
                 </button>
               </div>
@@ -652,12 +731,12 @@ export default function CartaPedido({
             <p className="font-display text-3xl font-bold">#{listo.numero}</p>
             <p className="text-[var(--ink-soft)] text-sm">
               {modo === 'mesa'
-                ? `Mesa ${mesa}: ya está en la cola. Cuando cobren, lo marcan como confirmado.`
+                ? `Mesa ${mesa}: tu pedido ya llegó al local. Si querés algo más, armá otro carrito y se suma a la cuenta de la mesa.`
                 : 'Se abrió WhatsApp con tu pedido. En el local aparece como pendiente hasta confirmar el pago.'}
             </p>
             <p className="font-display text-xl font-semibold tabular text-[var(--gold)]">{pesos(listo.total)}</p>
             <button type="button" className="btn btn-primary w-full" onClick={() => setListo(null)}>
-              Seguir mirando la carta
+              {modo === 'mesa' ? 'Pedir algo más' : 'Volver a la carta'}
             </button>
           </div>
         </div>

@@ -1,28 +1,31 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { guardarAgregado, toggleAgregado } from '@/app/actions/menu'
+import Link from 'next/link'
+import { guardarAgregadoDesdeForm, toggleAgregadoDesdeForm } from '@/app/actions/menu'
 import {
   CAPAS_PARA_AGREGADO,
   GRUPOS_AGREGADO,
   type AgregadoDef,
 } from '@/lib/mock/agregados'
-import type { CapaVisual } from '@/lib/mock/menu'
 import { pesos } from '@/lib/formato'
-import { Campo, MensajeError, Modal } from '@/components/ui'
+import { Campo, MensajeError } from '@/components/ui'
 
 const ORDEN_GRUPO: AgregadoDef['grupo'][] = ['aderezo', 'topping', 'extra']
 
-export default function TablaAgregados({ items }: { items: AgregadoDef[] }) {
-  const router = useRouter()
-  const [editando, setEditando] = useState<AgregadoDef | 'nuevo' | null>(null)
+export default function TablaAgregados({
+  items,
+  editando = null,
+  nuevo = false,
+  error = null,
+}: {
+  items: AgregadoDef[]
+  editando?: AgregadoDef | null
+  nuevo?: boolean
+  error?: string | null
+}) {
   const [verInactivos, setVerInactivos] = useState(true)
-
-  async function cambiarActivo(a: AgregadoDef) {
-    await toggleAgregado(a.id, !a.activo)
-    router.refresh()
-  }
+  const abierto = nuevo || editando != null
 
   return (
     <div className="space-y-7">
@@ -36,8 +39,59 @@ export default function TablaAgregados({ items }: { items: AgregadoDef[] }) {
             Mostrar desactivados
           </label>
         </div>
-        <button type="button" onClick={() => setEditando('nuevo')} className="btn btn-primary">+ Agregado</button>
+        <Link href="/menu?vista=agregados&nuevo=1" className="btn btn-primary">+ Agregado</Link>
       </div>
+
+      {abierto && (
+        <form action={guardarAgregadoDesdeForm} className="card p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="h2">{editando ? `Editar ${editando.nombre}` : 'Nuevo agregado'}</h2>
+            <Link href="/menu?vista=agregados" className="text-sm link">Cerrar</Link>
+          </div>
+          {editando && <input type="hidden" name="id" value={editando.id} />}
+          <Campo label="Nombre">
+            <input className="input" name="nombre" required defaultValue={editando?.nombre ?? ''} placeholder="Ej. Champiñones" />
+          </Campo>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Campo label="Para">
+              <select className="input" name="para" defaultValue={editando?.para ?? 'hamburguesa'}>
+                <option value="hamburguesa">Hamburguesa</option>
+                <option value="pizzita">Pizzita</option>
+              </select>
+            </Campo>
+            <Campo label="Grupo">
+              <select className="input" name="grupo" defaultValue={editando?.grupo ?? 'topping'}>
+                {ORDEN_GRUPO.map(g => (
+                  <option key={g} value={g}>{GRUPOS_AGREGADO[g]}</option>
+                ))}
+              </select>
+            </Campo>
+            <Campo label="Precio" ayuda="0 = sin cargo">
+              <input className="input" name="precio" inputMode="decimal" required defaultValue={editando ? String(editando.precio) : ''} />
+            </Campo>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Campo label="Capa visual" ayuda="Cómo se dibuja en el despiece">
+              <select className="input" name="capa" defaultValue={editando?.capa ?? 'lechuga'}>
+                {CAPAS_PARA_AGREGADO.map(c => (
+                  <option key={c.id} value={c.id}>{c.label}</option>
+                ))}
+              </select>
+            </Campo>
+            <Campo label="Al sumarlo en caja">
+              <select className="input" name="cobrar" defaultValue={editando ? (editando.cobrar_por_defecto ? '1' : '0') : '1'}>
+                <option value="1">Se cobra</option>
+                <option value="0">Va gratis</option>
+              </select>
+            </Campo>
+          </div>
+          <MensajeError error={error} />
+          <div className="flex justify-end gap-2">
+            <Link href="/menu?vista=agregados" className="btn">Cancelar</Link>
+            <button type="submit" className="btn btn-primary">{editando ? 'Guardar' : 'Crear'}</button>
+          </div>
+        </form>
+      )}
 
       {ORDEN_GRUPO.map(grupo => {
         const lista = items.filter(a => a.grupo === grupo && (verInactivos || a.activo))
@@ -61,7 +115,9 @@ export default function TablaAgregados({ items }: { items: AgregadoDef[] }) {
                     <tr key={a.id} className={a.activo ? '' : 'opacity-50'}>
                       <td>
                         <p className="font-medium">{a.nombre}</p>
-                        <p className="text-[11px] text-[var(--ink-soft)]">capa · {a.capa.replace(/_/g, ' ')}</p>
+                        <p className="text-[11px] text-[var(--ink-soft)]">
+                          {a.para === 'pizzita' ? 'Pizzita' : 'Hamburguesa'} · {a.capa.replace(/_/g, ' ')}
+                        </p>
                       </td>
                       <td className="num tabular font-semibold">{pesos(a.precio)}</td>
                       <td>
@@ -70,16 +126,16 @@ export default function TablaAgregados({ items }: { items: AgregadoDef[] }) {
                         </span>
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          onClick={() => cambiarActivo(a)}
-                          className={`chip ${a.activo ? 'chip-ok' : 'chip-neutral'} cursor-pointer`}
-                        >
-                          {a.activo ? 'Sí' : 'No'}
-                        </button>
+                        <form action={toggleAgregadoDesdeForm}>
+                          <input type="hidden" name="id" value={a.id} />
+                          <input type="hidden" name="activo" value={a.activo ? '0' : '1'} />
+                          <button type="submit" className={`chip ${a.activo ? 'chip-ok' : 'chip-neutral'} cursor-pointer`}>
+                            {a.activo ? 'Sí' : 'No'}
+                          </button>
+                        </form>
                       </td>
                       <td className="text-right">
-                        <button type="button" onClick={() => setEditando(a)} className="btn btn-sm">Editar</button>
+                        <Link href={`/menu?vista=agregados&editar=${a.id}`} className="btn btn-sm">Editar</Link>
                       </td>
                     </tr>
                   ))}
@@ -93,91 +149,6 @@ export default function TablaAgregados({ items }: { items: AgregadoDef[] }) {
       <p className="text-xs text-[var(--ink-soft)]">
         En caja el tilde “Cobrar” se puede cambiar por pedido. Acá definís el valor y el default.
       </p>
-
-      {editando && (
-        <AgregadoModal
-          agregado={editando === 'nuevo' ? null : editando}
-          onClose={() => setEditando(null)}
-          onSaved={() => { setEditando(null); router.refresh() }}
-        />
-      )}
     </div>
-  )
-}
-
-function AgregadoModal({
-  agregado,
-  onClose,
-  onSaved,
-}: {
-  agregado: AgregadoDef | null
-  onClose: () => void
-  onSaved: () => void
-}) {
-  const [nombre, setNombre] = useState(agregado?.nombre ?? '')
-  const [precio, setPrecio] = useState(agregado ? String(agregado.precio) : '')
-  const [grupo, setGrupo] = useState<AgregadoDef['grupo']>(agregado?.grupo ?? 'topping')
-  const [capa, setCapa] = useState<CapaVisual>(agregado?.capa ?? 'lechuga')
-  const [cobrar, setCobrar] = useState(agregado?.cobrar_por_defecto ?? true)
-  const [guardando, setGuardando] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function guardar() {
-    setError(null)
-    if (!nombre.trim()) return setError('Falta el nombre.')
-    const n = Number(precio.replace(',', '.'))
-    if (!Number.isFinite(n) || n < 0) return setError('Revisá el precio.')
-    setGuardando(true)
-    const r = await guardarAgregado({
-      id: agregado?.id,
-      nombre,
-      precio: n,
-      grupo,
-      capa,
-      cobrar_por_defecto: cobrar,
-    })
-    setGuardando(false)
-    if (r.error) return setError(r.error)
-    onSaved()
-  }
-
-  return (
-    <Modal open titulo={agregado ? `Editar ${agregado.nombre}` : 'Nuevo agregado'} onClose={onClose}>
-      <div className="space-y-3">
-        <Campo label="Nombre">
-          <input className="input" value={nombre} onChange={e => setNombre(e.target.value)} autoFocus placeholder="Ej. Champiñones" />
-        </Campo>
-        <div className="grid grid-cols-2 gap-3">
-          <Campo label="Grupo">
-            <select className="input" value={grupo} onChange={e => setGrupo(e.target.value as AgregadoDef['grupo'])}>
-              {ORDEN_GRUPO.map(g => (
-                <option key={g} value={g}>{GRUPOS_AGREGADO[g]}</option>
-              ))}
-            </select>
-          </Campo>
-          <Campo label="Precio" ayuda="0 = sin cargo aunque diga cobrar">
-            <input className="input" inputMode="decimal" value={precio} onChange={e => setPrecio(e.target.value)} />
-          </Campo>
-        </div>
-        <Campo label="Capa visual" ayuda="Cómo se dibuja en el despiece">
-          <select className="input" value={capa} onChange={e => setCapa(e.target.value as CapaVisual)}>
-            {CAPAS_PARA_AGREGADO.map(c => (
-              <option key={c.id} value={c.id}>{c.label}</option>
-            ))}
-          </select>
-        </Campo>
-        <label className="flex items-center gap-2 text-sm cursor-pointer">
-          <input type="checkbox" checked={cobrar} onChange={e => setCobrar(e.target.checked)} />
-          Cobrar por defecto al sumarlo en caja
-        </label>
-        <MensajeError error={error} />
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="btn">Cancelar</button>
-          <button type="button" onClick={guardar} disabled={guardando} className="btn btn-primary">
-            {guardando ? 'Guardando...' : agregado ? 'Guardar' : 'Crear'}
-          </button>
-        </div>
-      </div>
-    </Modal>
   )
 }

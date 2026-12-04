@@ -1,8 +1,9 @@
 import Image from 'next/image'
 import type { Metadata } from 'next'
 import { ORDEN_CATEGORIAS } from '@/lib/catalogo'
-import { getReceta, MOCK_PRODUCTOS } from '@/lib/mock/menu'
-import { ventasDeMesa } from '@/lib/mock/ventas'
+import { listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
+import { recetasCaja } from '@/lib/datos/recetas'
+import { listarVentas } from '@/lib/datos/ventas'
 import CartaPedido from '@/components/CartaPedido'
 import CartaHistorialMesa from '@/components/CartaHistorialMesa'
 
@@ -21,12 +22,21 @@ export default async function CartaPage({
 }) {
   const { mesa: mesaRaw } = await searchParams
   const mesaParsed = mesaRaw?.trim() && /^\d{1,2}$/.test(mesaRaw.trim()) ? Number(mesaRaw.trim()) : null
-  const mesa = mesaParsed != null && mesaParsed >= 1 && mesaParsed <= 99 ? mesaParsed : null
+  const mesa = mesaParsed != null && mesaParsed >= 1 && mesaParsed <= 12 ? mesaParsed : null
 
-  const productos = MOCK_PRODUCTOS.filter(p => p.activo)
+  const [todos, recetas, agregadosHamburguesa, agregadosPizzita, ventasHoy] = await Promise.all([
+    listarProductosMenu(),
+    recetasCaja(),
+    listarAgregados('hamburguesa', false),
+    listarAgregados('pizzita', false),
+    mesa != null ? listarVentas({ periodo: 'hoy' }) : Promise.resolve([]),
+  ])
+  const productos = todos.filter(p => p.activo)
   const categorias = ORDEN_CATEGORIAS.filter(c => productos.some(p => p.categoria === c))
-  const recetas = Object.fromEntries(productos.map(p => [p.id, getReceta(p.id)]))
-  const historialMesa = mesa != null ? ventasDeMesa(mesa) : []
+  // Pedidos de la mesa en el día (del más viejo al más nuevo), sin los cancelados.
+  const historialMesa = ventasHoy
+    .filter(v => v.mesa === mesa && v.estado !== 'cancelado')
+    .sort((a, b) => new Date(a.creado_en).getTime() - new Date(b.creado_en).getTime())
 
   return (
     <div className="min-h-screen relative">
@@ -64,21 +74,21 @@ export default async function CartaPage({
 
       {mesa != null && <CartaHistorialMesa mesa={mesa} pedidos={historialMesa} />}
 
-      <CartaPedido productos={productos} categorias={categorias} mesa={mesa} recetas={recetas} />
+      <CartaPedido
+        productos={productos}
+        categorias={categorias}
+        mesa={mesa}
+        recetas={recetas}
+        agregadosHamburguesa={agregadosHamburguesa}
+        agregadosPizzita={agregadosPizzita}
+        totalMesa={historialMesa.reduce((a, v) => a + Number(v.total), 0)}
+      />
 
-      <footer className="relative text-center px-5 pb-10 space-y-3">
-        <p className="text-[11px] text-[var(--ink-mute)]">
-          Precios sujetos a cambio · Fotos provisionales · La Sazón
-        </p>
-        <a
-          href="https://vireon.com.ar"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex justify-center opacity-45 hover:opacity-80 transition-opacity"
-          aria-label="Vireon"
-        >
-          <Image src="/vireon-logo.svg" alt="Vireon" width={88} height={12} className="h-3 w-auto" />
+      <footer className="relative text-center px-5 pb-10 text-[11px] text-[var(--ink-mute)] space-y-4">
+        <a href="https://vireon.com.ar" target="_blank" rel="noopener noreferrer" className="inline-flex justify-center opacity-70 hover:opacity-100">
+          <Image src="/vireon-logo.svg" alt="Vireon" width={180} height={24} className="h-6 w-auto" />
         </a>
+        <p>Precios sujetos a cambio · Fotos provisionales · La Sazón</p>
       </footer>
     </div>
   )
