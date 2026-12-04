@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 import Link from 'next/link'
-import { agregarLineaTicket, cambiarLineaTicket, registrarVentaDesdeForm, vaciarTicket } from '@/app/actions/ventas'
+import { useRouter } from 'next/navigation'
+import { agregarLineaTicket, agregarPromoTicket, cambiarLineaTicket, registrarVentaDesdeForm, vaciarTicket } from '@/app/actions/ventas'
 import type { LineaTicket, VistaLinea } from '@/lib/ticket-caja'
 import type { ClienteCaja } from '@/app/actions/ventas'
 import {
@@ -14,8 +15,8 @@ import { MensajeError } from '@/components/ui'
 import EditorHamburguesa from '@/components/EditorHamburguesa'
 import EditorPizzita from '@/components/EditorPizzita'
 import ClienteCajaSelector from '@/components/ClienteCajaSelector'
-import type { AgregadoDef, ModLinea } from '@/lib/armado'
-import type { LineaReceta } from '@/lib/armado'
+import PromoArmar from '@/components/PromoArmar'
+import type { AgregadoDef, LineaReceta, ModLinea, PromoItem } from '@/lib/armado'
 
 export interface ProductoCaja {
   id: string
@@ -34,6 +35,7 @@ export default function PuntoDeVenta({
   alcance,
   fidelidad,
   recetas,
+  promos = {},
   agregadosHamburguesa = [],
   agregadosPizzita = [],
   categoriaInicial,
@@ -48,6 +50,7 @@ export default function PuntoDeVenta({
   alcance: Alcance
   fidelidad: { activo: boolean; compras_necesarias: number; mensaje: string | null }
   recetas: Record<string, LineaReceta[]>
+  promos?: Record<string, PromoItem[]>
   agregadosHamburguesa?: AgregadoDef[]
   agregadosPizzita?: AgregadoDef[]
   categoriaInicial?: string
@@ -63,6 +66,29 @@ export default function PuntoDeVenta({
   const categoria = categoriaInicial && categorias.includes(categoriaInicial) ? categoriaInicial : (categorias[0] ?? 'hamburguesa')
   const [filtro, setFiltro] = useState('')
   const editando = armarInicial
+  const [guardandoPromo, startPromo] = useTransition()
+  const router = useRouter()
+
+  /** Nombre de un insumo para mostrar el armado guardado en el ticket. */
+  function nombreInsumo(id: string) {
+    for (const lista of Object.values(recetas)) {
+      const l = lista.find(x => x.insumo_id === id)
+      if (l) return l.etiqueta
+    }
+    return [...agregadosHamburguesa, ...agregadosPizzita].find(a => a.id === id)?.nombre ?? ''
+  }
+  function aMods(a: { quita: string[]; extras: { id: string; cobrar: boolean }[] }): ModLinea[] {
+    const precioDeExtra = (id: string) => [...agregadosHamburguesa, ...agregadosPizzita].find(x => x.id === id)?.precio ?? 0
+    return [
+      ...a.quita.map(id => ({ insumo_id: id, nombre: nombreInsumo(id), accion: 'quitar' as const, cobrar: false, precio: 0 })),
+      ...a.extras.map(e => ({ insumo_id: e.id, nombre: nombreInsumo(e.id), accion: 'agregar' as const, cobrar: e.cobrar, precio: precioDeExtra(e.id) })),
+    ]
+  }
+  const unidadesPromo = (promoId: string) =>
+    (promos[promoId] ?? []).flatMap(it => {
+      const prod = productos.find(x => x.id === it.producto_id)
+      return prod ? Array.from({ length: it.cantidad }, () => ({ producto: prod, tamano: it.tamano })) : []
+    })
 
   const lineaEdit = reemplazar != null ? lineasTicket[reemplazar] : undefined
   const modsInicial: ModLinea[] | undefined = lineaEdit
@@ -115,7 +141,7 @@ export default function PuntoDeVenta({
                     const quedan = alcance[p.id]?.[t]
                     const enCarrito = ticket.filter(l => l.producto_id === p.id && l.tamano === t).reduce((a, l) => a + l.cantidad, 0)
                     const restante = quedan == null ? null : quedan - enCarrito
-                    const arma = p.categoria === 'hamburguesa' || p.categoria === 'pizzita'
+                    const arma = p.categoria === 'hamburguesa' || p.categoria === 'pizzita' || p.categoria === 'promo'
                     const clase = `relative rounded-lg border px-2 py-2.5 text-center transition-colors active:scale-[0.98] ${
                       enCarrito > 0
                         ? 'border-[var(--ember)] bg-[color-mix(in_srgb,var(--ember)_8%,var(--paper-card))]'
@@ -205,7 +231,7 @@ export default function PuntoDeVenta({
                         {labelTamano(l.categoria, l.tamano)}
                         {l.resumen ? ` · ${l.resumen}` : ''}
                       </p>
-                      {(l.categoria === 'hamburguesa' || l.categoria === 'pizzita') && (
+                      {(l.categoria === 'hamburguesa' || l.categoria === 'pizzita' || l.categoria === 'promo') && (
                         <Link
                           href={`/ventas/nueva?cat=${l.categoria}&armar=${l.producto_id}&tamano=${l.tamano}&reemplazar=${i}`}
                           className="text-[11px] link mt-0.5"
@@ -272,6 +298,27 @@ export default function PuntoDeVenta({
           <span className="text-white text-sm">{unidades} {unidades === 1 ? 'producto' : 'productos'} · <b className="tabular">{pesos(total)}</b></span>
           <a href="#ticket" className="btn btn-ember btn-sm">Ver ticket y cobrar</a>
         </div>
+      )}
+
+      {editando?.producto.categoria === 'promo' && (
+        <PromoArmar
+          promo={editando.producto}
+          unidades={unidadesPromo(editando.producto.id)}
+          recetas={recetas}
+          agregadosHamburguesa={agregadosHamburguesa}
+          agregadosPizzita={agregadosPizzita}
+          inicial={lineaEdit?.comp?.map(aMods)}
+          confirmarLabel={guardandoPromo ? 'Guardando…' : reemplazar != null ? 'Guardar cambios' : 'Agregar al ticket'}
+          onClose={() => router.push(`/ventas/nueva?cat=${categoria}`)}
+          onDone={comps => startPromo(() => agregarPromoTicket({
+            promo_id: editando.producto.id,
+            reemplazar: reemplazar ?? null,
+            comp: comps.map(m => ({
+              quita: m.filter(x => x.accion === 'quitar').map(x => x.insumo_id),
+              extras: m.filter(x => x.accion === 'agregar').map(x => ({ id: x.insumo_id, cobrar: x.cobrar })),
+            })),
+          }))}
+        />
       )}
 
       {editando?.producto.categoria === 'hamburguesa' && (

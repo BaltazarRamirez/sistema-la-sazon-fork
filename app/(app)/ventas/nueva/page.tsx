@@ -1,6 +1,6 @@
 import PuntoDeVenta from '@/components/PuntoDeVenta'
 import { TAMANOS, type Tamano } from '@/lib/catalogo'
-import { listarAgregados } from '@/lib/datos/menu'
+import { itemsPromos, listarAgregados } from '@/lib/datos/menu'
 import { recetasCaja } from '@/lib/datos/recetas'
 import { datosCaja } from '@/lib/datos/ventas'
 import { listarProduccion } from '@/lib/datos/stock'
@@ -15,12 +15,13 @@ export default async function NuevaVentaPage({
   searchParams: Promise<{ cat?: string; armar?: string; tamano?: string; reemplazar?: string; error?: string; cliente?: string }>
 }) {
   const sp = await searchParams
-  const [{ productos, fidelidad }, produccion, recetas, agregadosHamburguesa, agregadosPizzita] = await Promise.all([
+  const [{ productos, fidelidad }, produccion, recetas, agregadosHamburguesa, agregadosPizzita, promos] = await Promise.all([
     datosCaja(),
     listarProduccion(),
     recetasCaja(),
     listarAgregados('hamburguesa', false),
     listarAgregados('pizzita', false),
+    itemsPromos(),
   ])
 
   const alcance: Record<string, Partial<Record<string, number | null>>> = {}
@@ -40,13 +41,14 @@ export default async function NuevaVentaPage({
     <div className="space-y-5">
       <div>
         <h1 className="h1">Nueva venta</h1>
-        <p className="sub mt-1">En hamburguesas y pizzas podés armar: sacar lo que lleva, agregar y decidir si se cobra.</p>
+        <p className="sub mt-1">En hamburguesas, pizzas y promos podés armar: sacar lo que lleva, agregar y decidir si se cobra.</p>
       </div>
       <PuntoDeVenta
         productos={productos}
         alcance={alcance}
         fidelidad={fidelidad}
         recetas={recetas}
+        promos={promos}
         agregadosHamburguesa={agregadosHamburguesa}
         agregadosPizzita={agregadosPizzita}
         categoriaInicial={sp.cat}

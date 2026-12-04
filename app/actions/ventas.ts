@@ -16,6 +16,8 @@ export interface ItemVenta {
   cantidad: number
   /** Lo que se sacó o agregó. El precio de los agregados lo pone el servidor. */
   mods?: ModEntrada[]
+  /** Promos: armado de cada unidad que incluye */
+  componentes?: { mods?: ModEntrada[] }[]
 }
 
 export interface DatosVenta {
@@ -339,6 +341,33 @@ export async function agregarLineaTicket(formData: FormData): Promise<void> {
   }
   await guardarTicket(lineas)
   redirect(volverCaja(cat))
+}
+
+/** Agrega (o reemplaza) una promo armada en el ticket de la caja. */
+export async function agregarPromoTicket(d: {
+  promo_id: string
+  comp: { quita: string[]; extras: { id: string; cobrar: boolean }[] }[]
+  reemplazar?: number | null
+}): Promise<void> {
+  await verifySession()
+  const comp = (Array.isArray(d.comp) ? d.comp : []).slice(0, 50).map(a => ({
+    quita: (a?.quita ?? []).filter(x => typeof x === 'string' && x),
+    extras: (a?.extras ?? []).filter(e => e && typeof e.id === 'string' && e.id).map(e => ({ id: e.id, cobrar: !!e.cobrar })),
+  }))
+  const nueva: LineaTicket = { producto_id: String(d.promo_id || ''), tamano: 'simple', cantidad: 1, quita: [], extras: [], comp }
+  if (!nueva.producto_id) redirect(volverCaja('promo', `&error=${encodeURIComponent('Elegí una promo.')}`))
+  const lineas = await leerTicket()
+  const r = d.reemplazar
+  if (r != null && Number.isInteger(r) && r >= 0 && r < lineas.length) {
+    nueva.cantidad = lineas[r].cantidad
+    lineas[r] = nueva
+  } else {
+    const i = lineas.findIndex(l => firmaLinea(l) === firmaLinea(nueva))
+    if (i >= 0) lineas[i].cantidad = Math.min(99, lineas[i].cantidad + 1)
+    else lineas.push(nueva)
+  }
+  await guardarTicket(lineas)
+  redirect(volverCaja('promo'))
 }
 
 export async function cambiarLineaTicket(formData: FormData): Promise<void> {

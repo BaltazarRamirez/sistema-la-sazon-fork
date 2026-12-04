@@ -22,6 +22,8 @@ type ItemPedidoCarta = {
   cantidad: number
   /** Lo que el cliente sacó o agregó. El precio de los agregados lo pone el servidor. */
   mods?: ModPedidoCarta[]
+  /** Promos: armado de cada producto que incluye, en orden. */
+  componentes?: { mods?: ModPedidoCarta[] }[]
 }
 
 type ResultadoPedidoCarta =
@@ -64,8 +66,9 @@ export async function crearPedidoCarta(d: {
     if (!UUID.test(it.producto_id) || !TAMANOS.includes(it.tamano) || !Number.isInteger(it.cantidad) || it.cantidad < 1 || it.cantidad > 99) {
       return { error: 'Hay un producto con cantidad o tamaño inválido.' }
     }
-    for (const m of it.mods ?? []) {
-      if (!UUID.test(m.insumo_id) || (m.accion !== 'quitar' && m.accion !== 'agregar')) return { error: 'Hay un producto mal armado.' }
+    if (it.componentes != null && (!Array.isArray(it.componentes) || it.componentes.length > 50)) return { error: 'Hay una promo mal armada.' }
+    for (const m of [...(it.mods ?? []), ...(it.componentes ?? []).flatMap(cp => cp?.mods ?? [])]) {
+      if (!m || !UUID.test(m.insumo_id) || (m.accion !== 'quitar' && m.accion !== 'agregar')) return { error: 'Hay un producto mal armado.' }
     }
   }
 
@@ -106,7 +109,7 @@ export async function crearPedidoCarta(d: {
       // 1. Productos y agregados, con precios de la base
       const lineas = await resolverLineas(
         c,
-        d.items.map(i => ({ producto_id: i.producto_id, tamano: i.tamano, cantidad: i.cantidad, mods: i.mods })),
+        d.items.map(i => ({ producto_id: i.producto_id, tamano: i.tamano, cantidad: i.cantidad, mods: i.mods, componentes: i.componentes })),
         { soloActivos: true, cobrarSiempre: true },
       )
       const total = lineas.reduce((a, l) => a + l.precio * l.cantidad, 0)

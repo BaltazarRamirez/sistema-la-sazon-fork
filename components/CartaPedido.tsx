@@ -14,6 +14,7 @@ import { CapaFila, labelCapa } from '@/components/CapasIngredientes'
 import CartaNav from '@/components/CartaNav'
 import EditorHamburguesa from '@/components/EditorHamburguesa'
 import EditorPizzita from '@/components/EditorPizzita'
+import PromoArmar, { type UnidadPromoVista } from '@/components/PromoArmar'
 
 function esEditableCarta(categoria: string) {
   return categoria === 'hamburguesa' || categoria === 'pizzita'
@@ -34,6 +35,8 @@ type Linea = {
   mods: ModLinea[]
   mods_resumen: string
   extra: number
+  /** Promos: armado de cada unidad que incluye, en orden. */
+  componentes?: ModLinea[][]
 }
 
 /** Dibujo del armado, en el mismo orden que la caja (pan, toppings, medallones, salsas, base). */
@@ -81,6 +84,7 @@ export default function CartaPedido({
   const [detalle, setDetalle] = useState<ProductoMenu | null>(null)
   const [tamanoDet, setTamanoDet] = useState<Tamano>('simple')
   const [editando, setEditando] = useState<{ producto: ProductoMenu; tamano: Tamano; inicial?: ModLinea[]; key?: string } | null>(null)
+  const [armandoPromo, setArmandoPromo] = useState<{ promo: ProductoMenu; inicial?: ModLinea[][]; key?: string } | null>(null)
   const [nombre, setNombre] = useState('')
   const [telefono, setTelefono] = useState('')
   const [direccion, setDireccion] = useState('')
@@ -144,7 +148,62 @@ export default function CartaPedido({
     })
   }
 
+  function unidadesDe(promoId: string): UnidadPromoVista[] {
+    return (promos[promoId] ?? []).flatMap(it => {
+      const prod = productos.find(x => x.id === it.producto_id)
+      return prod ? Array.from({ length: it.cantidad }, () => ({ producto: prod, tamano: it.tamano })) : []
+    })
+  }
+
+  function confirmarPromo(promo: ProductoMenu, comps: ModLinea[][], keyEditada?: string) {
+    const extra = comps.reduce((a, m) => a + precioMods(m), 0)
+    const unidades = unidadesDe(promo.id)
+    const resumen = comps
+      .map((m, i) => {
+        const r = resumenMods(m)
+        if (!r || !unidades[i]) return null
+        const prod = unidades[i].producto
+        const iguales = unidades.filter(u => u.producto.id === prod.id).length
+        const nro = unidades.slice(0, i + 1).filter(u => u.producto.id === prod.id).length
+        return `${prod.nombre}${iguales > 1 ? ` ${nro}` : ''}: ${r}`
+      })
+      .filter(Boolean)
+      .join(' / ')
+    const key = `${promo.id}-simple-${comps.map(keyMods).join('/')}`
+    const linea: Linea = {
+      key,
+      producto_id: promo.id,
+      nombre: promo.nombre,
+      categoria: promo.categoria,
+      tamano: 'simple',
+      precio: promo.precio_simple + extra,
+      cantidad: 1,
+      mods: [],
+      mods_resumen: resumen,
+      extra,
+      componentes: comps,
+    }
+    setCarrito(prev => {
+      const editada = keyEditada ? prev.find(l => l.key === keyEditada) : undefined
+      const resto = editada ? prev.filter(l => l.key !== keyEditada) : prev
+      const cant = editada?.cantidad ?? 1
+      const igual = resto.find(l => l.key === key)
+      if (igual) return resto.map(l => (l.key === key ? { ...l, cantidad: Math.min(99, l.cantidad + cant) } : l))
+      if (editada) return prev.map(l => (l.key === keyEditada ? { ...linea, cantidad: cant } : l))
+      return [...prev, linea]
+    })
+    setArmandoPromo(null)
+    setError(null)
+    if (keyEditada) setAbierto(true)
+    else avisar(`${promo.nombre} agregada al carrito`)
+  }
+
   function agregar(p: ProductoMenu, tamano: Tamano, mods: ModLinea[] = []) {
+    if (p.categoria === 'promo') {
+      setDetalle(null)
+      setArmandoPromo({ promo: p })
+      return
+    }
     const precioBase = precioDe(p, tamano)
     if (precioBase == null) return
     const extra = precioMods(mods)
@@ -218,6 +277,7 @@ export default function CartaPedido({
           tamano: l.tamano,
           cantidad: l.cantidad,
           mods: l.mods.map(m => ({ insumo_id: m.insumo_id, accion: m.accion })),
+          componentes: l.componentes?.map(m => ({ mods: m.map(x => ({ insumo_id: x.insumo_id, accion: x.accion })) })),
         })),
       })
       if (!r.ok) {
@@ -416,7 +476,7 @@ export default function CartaPedido({
                     })}
                   </ul>
                   <p className="text-xs text-[var(--ink-soft)]">
-                    Va armada como en la carta. Precio de la promo: {pesos(detalle.precio_simple)}.
+                    Después podés sacar o agregar en cada hamburguesa o pizza. Precio de la promo: {pesos(detalle.precio_simple)}.
                   </p>
                 </div>
               )}
@@ -480,7 +540,7 @@ export default function CartaPedido({
                   className="btn btn-ember w-full py-3 text-base"
                 >
                   {detalle.categoria === 'promo'
-                    ? `Agregar promo · ${pesos(detalle.precio_simple)}`
+                    ? `Armar promo · ${pesos(detalle.precio_simple)}`
                     : esEditableCarta(detalle.categoria)
                       ? `Agregar así · ${pesos(precioDe(detalle, tamanoDet)!)}`
                       : `Agregar · ${pesos(precioDe(detalle, tamanoDet)!)}`}
@@ -489,6 +549,25 @@ export default function CartaPedido({
             </div>
           </div>
         </div>
+      )}
+
+      {armandoPromo && (
+        <PromoArmar
+          promo={armandoPromo.promo}
+          unidades={unidadesDe(armandoPromo.promo.id)}
+          recetas={recetas}
+          agregadosHamburguesa={agregadosHamburguesa}
+          agregadosPizzita={agregadosPizzita}
+          modoCliente
+          inicial={armandoPromo.inicial}
+          confirmarLabel={armandoPromo.key ? 'Guardar cambios' : 'Agregar al pedido'}
+          onClose={() => {
+            const key = armandoPromo.key
+            setArmandoPromo(null)
+            if (key) setAbierto(true)
+          }}
+          onDone={comps => confirmarPromo(armandoPromo.promo, comps, armandoPromo.key)}
+        />
       )}
 
       {editando && editando.producto.categoria === 'hamburguesa' && (
@@ -605,6 +684,18 @@ export default function CartaPedido({
                               onClick={() => {
                                 setAbierto(false)
                                 setEditando({ producto: prod, tamano: l.tamano, inicial: l.mods, key: l.key })
+                              }}
+                            >
+                              Editar
+                            </button>
+                          )}
+                          {prod && l.categoria === 'promo' && (
+                            <button
+                              type="button"
+                              className="text-[11px] link mt-1"
+                              onClick={() => {
+                                setAbierto(false)
+                                setArmandoPromo({ promo: prod, inicial: l.componentes, key: l.key })
                               }}
                             >
                               Editar
