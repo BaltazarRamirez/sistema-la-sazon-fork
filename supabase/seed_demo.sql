@@ -245,6 +245,24 @@ from (values
 ) as v(n, nombre, direccion);
 
 -- ---------------------------------------------------------------------------
+-- Promos de ejemplo (el local define las suyas desde Menú y recetas).
+-- Stock y costo salen de las recetas de lo que incluyen.
+-- ---------------------------------------------------------------------------
+insert into productos (categoria, nombre, descripcion, precio_simple) values
+  ('promo', 'Dúo La Sazón',     '2 hamburguesas La Sazón simples', 21000),
+  ('promo', 'Burger + Pizzita', 'Clásica doble + Muzza Simple de 4 porciones', 23500);
+
+insert into promo_items (promo_id, producto_id, tamano, cantidad, orden)
+select pr.id, p.id, v.tamano, v.cant, v.orden
+from (values
+  ('Dúo La Sazón',     'La Sazón',     'simple', 2, 0),
+  ('Burger + Pizzita', 'Clásica',      'doble',  1, 0),
+  ('Burger + Pizzita', 'Muzza Simple', 'simple', 1, 1)
+) as v(promo, producto, tamano, cant, orden)
+join productos pr on pr.categoria = 'promo' and pr.nombre = v.promo
+join productos p on p.categoria <> 'promo' and p.nombre = v.producto;
+
+-- ---------------------------------------------------------------------------
 -- 30 días de operación: compras a proveedores (por la mañana) y ventas (a la noche).
 -- Cada venta pasa por procesar_pedido(), igual que desde el panel: descuenta stock
 -- según receta y evalúa el premio de fidelidad.
@@ -286,6 +304,7 @@ declare
   v_qty       numeric;
   v_items     integer;
   v_r         numeric;
+  v_r2        numeric;
 begin
   perform setseed(0.42);
 
@@ -435,12 +454,15 @@ begin
 
       v_lineas := 1 + (case when random() < 0.45 then 1 else 0 end) + (case when random() < 0.12 then 1 else 0 end);
       for l in 1..v_lineas loop
+        v_r2 := random();
         select * into v_prod from productos
-        where activo and categoria = case when random() < 0.7 then 'hamburguesa' else 'pizzita' end
+        where activo and categoria = case when v_r2 < 0.06 then 'promo' when v_r2 < 0.72 then 'hamburguesa' else 'pizzita' end
         order by random() limit 1;
 
         v_r := random();
-        if v_prod.categoria = 'hamburguesa' then
+        if v_prod.categoria = 'promo' then
+          v_tam := 'simple';
+        elsif v_prod.categoria = 'hamburguesa' then
           v_tam := case when v_r < 0.3 then 'simple' when v_r < 0.8 then 'doble' else 'triple' end;
         else
           v_tam := case when v_r < 0.5 then 'simple' else 'doble' end;
@@ -536,3 +558,11 @@ from (values
 ) as v(nombre, para, precio, grupo, capa, cobrar)
 join insumos i on i.nombre = v.nombre
 on conflict (insumo_id, para) do nothing;
+
+-- Cuánto del insumo lleva cada agregado: lo mismo que usa la receta típica (ej. 2 fetas de panceta).
+update agregados a
+   set cantidad = coalesce((
+     select percentile_disc(0.5) within group (order by ri.cant_simple)
+       from receta_items ri
+      where ri.insumo_id = a.insumo_id and ri.cant_simple > 0
+   ), 1);
