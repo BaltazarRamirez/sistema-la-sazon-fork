@@ -93,7 +93,7 @@ export default function Sidebar({ contadores }: { contadores: Contadores }) {
       </div>
 
       <div className="px-6 py-5 border-t border-[var(--line-soft)] relative flex justify-center">
-        <a href="https://vireon.com.ar" target="_blank" rel="noopener noreferrer" className="opacity-80 hover:opacity-100 transition-opacity">
+        <a href="https://vireondev.com" target="_blank" rel="noopener noreferrer" className="opacity-80 hover:opacity-100 transition-opacity">
           <Image src="/vireon-logo.svg" alt="Vireon" width={220} height={30} className="h-7 w-auto" />
         </a>
       </div>

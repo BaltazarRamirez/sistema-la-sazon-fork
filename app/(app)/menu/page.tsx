@@ -4,6 +4,8 @@ import TablaAgregados from '@/components/TablaAgregados'
 import CartaQrAdmin from '@/components/CartaQrAdmin'
 import { MensajeError } from '@/components/ui'
 import { listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
+import { urlsMesas } from '@/lib/mesa'
+import { headers } from 'next/headers'
 
 export const dynamic = 'force-dynamic'
 
@@ -96,7 +98,16 @@ export default async function MenuPage({
         />
       )}
 
-      {seccion === 'carta' && <CartaQrAdmin />}
+      {seccion === 'carta' && <CartaQrAdmin origin={await origenPublico()} mesasQr={urlsMesas()} whatsappConfigurado={Boolean(process.env.WHATSAPP_LOCAL?.replace(/\D/g, ''))} />}
     </div>
   )
+}
+
+/** URL pública del sitio: APP_URL si está configurada, si no la del pedido actual. */
+async function origenPublico(): Promise<string> {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
+  const h = await headers()
+  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000'
+  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
+  return `${proto}://${host}`
 }

@@ -2,9 +2,18 @@ import 'server-only'
 import { SignJWT, jwtVerify } from 'jose'
 import { cookies } from 'next/headers'
 
-// En preview alcanza con un secreto local si no hay env.
-const secretKey = process.env.SESSION_SECRET || 'preview-la-sazon-session-secret-dev'
-const encodedKey = new TextEncoder().encode(secretKey)
+// En producción SESSION_SECRET es obligatorio: sin él cualquiera podría firmar una sesión válida
+// con la clave de desarrollo. Se lee recién al usarlo (no al compilar).
+let encodedKey: Uint8Array | null = null
+function claveSesion(): Uint8Array {
+  if (encodedKey) return encodedKey
+  const secreto = process.env.SESSION_SECRET
+  if (!secreto && process.env.NODE_ENV === 'production') {
+    throw new Error('Falta SESSION_SECRET en las variables de entorno')
+  }
+  encodedKey = new TextEncoder().encode(secreto || 'dev-la-sazon-session-secret-solo-local')
+  return encodedKey
+}
 
 export interface SessionPayload {
   userId: string
@@ -17,12 +26,12 @@ export async function encrypt(payload: SessionPayload) {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('30d')
-    .sign(encodedKey)
+    .sign(claveSesion())
 }
 
 export async function decrypt(session: string | undefined = '') {
   try {
-    const { payload } = await jwtVerify(session, encodedKey, {
+    const { payload } = await jwtVerify(session, claveSesion(), {
       algorithms: ['HS256'],
     })
     return payload as SessionPayload

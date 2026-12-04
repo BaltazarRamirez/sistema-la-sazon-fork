@@ -3,7 +3,8 @@ import type { Metadata } from 'next'
 import { ORDEN_CATEGORIAS } from '@/lib/catalogo'
 import { listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
 import { recetasCaja } from '@/lib/datos/recetas'
-import { listarVentas } from '@/lib/datos/ventas'
+import { historialMesaCarta } from '@/lib/datos/ventas'
+import { mesaValida } from '@/lib/mesa'
 import CartaPedido from '@/components/CartaPedido'
 import CartaHistorialMesa from '@/components/CartaHistorialMesa'
 
@@ -18,25 +19,45 @@ export const metadata: Metadata = {
 export default async function CartaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mesa?: string }>
+  searchParams: Promise<{ mesa?: string; t?: string }>
 }) {
-  const { mesa: mesaRaw } = await searchParams
-  const mesaParsed = mesaRaw?.trim() && /^\d{1,2}$/.test(mesaRaw.trim()) ? Number(mesaRaw.trim()) : null
-  const mesa = mesaParsed != null && mesaParsed >= 1 && mesaParsed <= 12 ? mesaParsed : null
+  const { mesa: mesaRaw, t } = await searchParams
+  // La mesa sólo vale con el código del QR; si alguien escribe ?mesa=5 a mano, entra a la carta general.
+  const mesa = mesaValida(mesaRaw, t)
+  const qrInvalido = mesaRaw != null && mesa == null
+  const tokenQr = mesa != null ? String(t) : null
+  const whatsappConfigurado = Boolean(process.env.WHATSAPP_LOCAL?.replace(/\D/g, ''))
 
-  const [todos, recetas, agregadosHamburguesa, agregadosPizzita, ventasHoy] = await Promise.all([
+  const [todos, recetasInternas, agregadosHamburguesa, agregadosPizzita, ventasHoy] = await Promise.all([
     listarProductosMenu(),
     recetasCaja(),
     listarAgregados('hamburguesa', false),
     listarAgregados('pizzita', false),
-    mesa != null ? listarVentas({ periodo: 'hoy' }) : Promise.resolve([]),
+    mesa != null ? historialMesaCarta(mesa) : Promise.resolve([]),
   ])
-  const productos = todos.filter(p => p.activo)
+  // A la carta pública sólo van datos de venta: nada de costos, ventas ni cantidades de receta.
+  const productos = todos.filter(p => p.activo).map(p => ({
+    ...p,
+    costo_simple: 0,
+    costo_doble: 0,
+    costo_triple: 0,
+    insumos_en_receta: 0,
+    vendidas_30d: 0,
+  }))
+  const recetas = Object.fromEntries(
+    Object.entries(recetasInternas).map(([id, lineas]) => [
+      id,
+      lineas.map(l => ({
+        ...l,
+        cant_simple: l.cant_simple > 0 ? 1 : 0,
+        cant_doble: l.cant_doble > 0 ? 1 : 0,
+        cant_triple: l.cant_triple > 0 ? 1 : 0,
+      })),
+    ]),
+  )
   const categorias = ORDEN_CATEGORIAS.filter(c => productos.some(p => p.categoria === c))
   // Pedidos de la mesa en el día (del más viejo al más nuevo), sin los cancelados.
   const historialMesa = ventasHoy
-    .filter(v => v.mesa === mesa && v.estado !== 'cancelado')
-    .sort((a, b) => new Date(a.creado_en).getTime() - new Date(b.creado_en).getTime())
 
   return (
     <div className="min-h-screen relative">
@@ -70,6 +91,11 @@ export default async function CartaPage({
             Mesa {mesa}
           </p>
         )}
+        {qrInvalido && (
+          <p className="mt-4 mx-auto max-w-sm rounded-xl border border-[var(--line-soft)] bg-white/[0.03] px-4 py-2 text-xs text-[var(--ink-soft)]">
+            Este link de mesa no es válido. Escaneá el QR que está en tu mesa o pedile ayuda al mozo.
+          </p>
+        )}
       </header>
 
       {mesa != null && <CartaHistorialMesa mesa={mesa} pedidos={historialMesa} />}
@@ -78,6 +104,8 @@ export default async function CartaPage({
         productos={productos}
         categorias={categorias}
         mesa={mesa}
+        tokenMesa={tokenQr}
+        whatsappConfigurado={whatsappConfigurado}
         recetas={recetas}
         agregadosHamburguesa={agregadosHamburguesa}
         agregadosPizzita={agregadosPizzita}
@@ -85,7 +113,7 @@ export default async function CartaPage({
       />
 
       <footer className="relative text-center px-5 pb-10 text-[11px] text-[var(--ink-mute)] space-y-4">
-        <a href="https://vireon.com.ar" target="_blank" rel="noopener noreferrer" className="inline-flex justify-center opacity-70 hover:opacity-100">
+        <a href="https://vireondev.com" target="_blank" rel="noopener noreferrer" className="inline-flex justify-center opacity-70 hover:opacity-100">
           <Image src="/vireon-logo.svg" alt="Vireon" width={180} height={24} className="h-6 w-auto" />
         </a>
         <p>Precios sujetos a cambio · Fotos provisionales · La Sazón</p>

@@ -141,3 +141,31 @@ export async function datosCaja() {
     },
   }
 }
+
+/** Lo que ve el cliente en la carta pública sobre su mesa: sin costos, notas ni datos de clientes. */
+export interface PedidoMesaCarta {
+  id: string
+  numero: number
+  estado: string
+  creado_en: string
+  total: number
+  items: { nombre: string; categoria: string; tamano: string; cantidad: number }[]
+}
+
+export async function historialMesaCarta(mesa: number): Promise<PedidoMesaCarta[]> {
+  const { inicio } = rangoPeriodo('hoy')
+  return q<PedidoMesaCarta>(
+    `select p.id, p.numero, p.estado, p.creado_en, p.total,
+            coalesce((
+              select json_agg(json_build_object(
+                'nombre', pr.nombre, 'categoria', pr.categoria, 'tamano', pi.tamano, 'cantidad', pi.cantidad
+              ) order by pi.id)
+              from pedido_items pi join productos pr on pr.id = pi.producto_id
+              where pi.pedido_id = p.id
+            ), '[]'::json) as items
+       from pedidos p
+      where p.mesa = $1 and p.creado_en >= $2 and p.estado <> 'cancelado'
+      order by p.creado_en`,
+    [mesa, inicio.toISOString()],
+  )
+}

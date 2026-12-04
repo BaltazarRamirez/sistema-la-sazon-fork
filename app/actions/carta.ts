@@ -3,11 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import { TAMANOS, precioDe, type Tamano } from '@/lib/catalogo'
 import { mensajeError, tx } from '@/lib/db'
+import { mesaValida } from '@/lib/mesa'
 
-/** WhatsApp del local (preview). No exportar: en "use server" solo van funciones async. */
-const WA_LOCAL = '5493815550100'
-const MESAS = 12
 const MAX_LINEAS = 40
+// Límites para que nadie llene la cola (y el stock) de pedidos falsos desde la carta pública.
+const MAX_PENDIENTES_MESA = 4 // pedidos pendientes de una misma mesa en 15 minutos
+const MAX_PENDIENTES_TELEFONO = 3 // pedidos pendientes de un mismo WhatsApp en 30 minutos
+const MAX_PENDIENTES_CARTA = 40 // pedidos pendientes de la carta en total, en 15 minutos
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type ModPedidoCarta = { insumo_id: string; accion: 'quitar' | 'agregar' }
@@ -35,6 +37,8 @@ class ErrorVisible extends Error {}
 export async function crearPedidoCarta(d: {
   items: ItemPedidoCarta[]
   mesa?: number | null
+  /** Código del QR de la mesa */
+  token?: string | null
   nombre?: string | null
   telefono?: string | null
   direccion?: string | null
@@ -44,12 +48,14 @@ export async function crearPedidoCarta(d: {
   if (!Array.isArray(d.items) || !d.items.length) return { error: 'Agregá al menos un producto.' }
   if (d.items.length > MAX_LINEAS) return { error: 'El pedido tiene demasiados productos.' }
   const esMesa = d.modo === 'mesa'
+  const mesaOk = esMesa ? mesaValida(d.mesa, d.token) : null
   if (esMesa) {
-    const m = d.mesa
-    if (m == null || !Number.isInteger(m) || m < 1 || m > MESAS) return { error: 'Mesa inválida. Escaneá el QR de tu mesa.' }
+    if (mesaOk == null) return { error: 'Mesa inválida. Escaneá el QR de tu mesa.' }
   } else if (d.modo !== 'whatsapp') {
     return { error: 'Pedido inválido.' }
   }
+  const waLocal = (process.env.WHATSAPP_LOCAL ?? '').replace(/\D/g, '')
+  if (!esMesa && !waLocal) return { error: 'Por ahora no tomamos pedidos por WhatsApp desde la carta.' }
   const telefono = (d.telefono ?? '').replace(/\D/g, '')
   if (!esMesa && telefono.length < 8) return { error: 'Necesitamos tu WhatsApp para el pedido.' }
   for (const it of d.items) {
@@ -61,13 +67,40 @@ export async function crearPedidoCarta(d: {
     }
   }
 
-  const mesa = esMesa ? d.mesa! : null
+  const mesa = mesaOk
   const nombre = (d.nombre ?? '').trim().slice(0, 80)
   const direccion = (d.direccion ?? '').trim().slice(0, 200)
   const notasCliente = (d.notas ?? '').trim().slice(0, 500)
 
   try {
     const res = await tx(async c => {
+      // 0. Límites contra pedidos falsos (se cuentan sólo los que siguen pendientes)
+      const lim = await c.query(
+        `select
+           count(*) filter (where creado_en > now() - interval '15 minutes') as total,
+           count(*) filter (where creado_en > now() - interval '15 minutes' and mesa = $1) as mesa
+         from pedidos where origen = 'carta' and estado = 'pendiente'`,
+        [mesa],
+      )
+      if (Number(lim.rows[0].total) >= MAX_PENDIENTES_CARTA) {
+        throw new ErrorVisible('Estamos con muchos pedidos. Probá en unos minutos o pedí en el mostrador.')
+      }
+      if (esMesa && Number(lim.rows[0].mesa) >= MAX_PENDIENTES_MESA) {
+        throw new ErrorVisible('Tu mesa ya tiene varios pedidos esperando. Avisá al mozo o esperá a que los confirmen.')
+      }
+      if (!esMesa) {
+        const porTel = await c.query(
+          `select count(*) as n from pedidos p join clientes cl on cl.id = p.cliente_id
+            where p.origen = 'carta' and p.estado = 'pendiente'
+              and p.creado_en > now() - interval '30 minutes'
+              and regexp_replace(cl.telefono, '\\D', '', 'g') = $1`,
+          [telefono],
+        )
+        if (Number(porTel.rows[0].n) >= MAX_PENDIENTES_TELEFONO) {
+          throw new ErrorVisible('Ya tenés pedidos esperando confirmación. Escribinos por WhatsApp.')
+        }
+      }
+
       // 1. Productos y agregados, con precios de la base
       const ids = [...new Set(d.items.map(i => i.producto_id))]
       const prods = await c.query(
@@ -116,15 +149,16 @@ export async function crearPedidoCarta(d: {
       }
       const total = lineas.reduce((a, l) => a + l.precio * l.cantidad, 0)
 
-      // 2. Cliente (sólo WhatsApp): se crea o actualiza por su número
+      // 2. Cliente (sólo WhatsApp): se crea por su número. Si ya existe, desde la carta
+      //    sólo se completan datos vacíos: nadie puede pisar el nombre o la dirección de otro.
       let clienteId: string | null = null
       if (!esMesa) {
         const cli = await c.query(
           `insert into clientes (telefono, nombre, direccion_default)
            values ($1, nullif($2, ''), nullif($3, ''))
            on conflict (telefono) do update set
-             nombre = coalesce(nullif(excluded.nombre, ''), clientes.nombre),
-             direccion_default = coalesce(nullif(excluded.direccion_default, ''), clientes.direccion_default)
+             nombre = coalesce(clientes.nombre, excluded.nombre),
+             direccion_default = coalesce(clientes.direccion_default, excluded.direccion_default)
            returning id`,
           [telefono, nombre, direccion],
         )
@@ -140,8 +174,8 @@ export async function crearPedidoCarta(d: {
         ...armado,
       ].filter(Boolean).join(' · ')
       const ped = await c.query(
-        `insert into pedidos (cliente_id, canal, modalidad, estado, direccion_entrega, medio_pago, subtotal, descuento, total, notas, mesa)
-         values ($1, $2, $3, 'pendiente', nullif($4, ''), $5, $6, 0, $6, $7, $8)
+        `insert into pedidos (cliente_id, canal, modalidad, estado, direccion_entrega, medio_pago, subtotal, descuento, total, notas, mesa, origen)
+         values ($1, $2, $3, 'pendiente', nullif($4, ''), $5, $6, 0, $6, $7, $8, 'carta')
          returning id, numero`,
         [
           clienteId,
@@ -162,7 +196,8 @@ export async function crearPedidoCarta(d: {
           [pedidoId, l.producto_id, l.tamano, l.cantidad, l.precio],
         )
       }
-      // Costo de receta, stock y fidelización: lo mismo que una venta de la caja.
+      // Costo de receta. El stock se descuenta cuando el local lo pasa a cocina,
+      // y suma para la fidelización recién cuando se entrega.
       await c.query('select procesar_pedido($1)', [pedidoId])
 
       return { numero: ped.rows[0].numero as number, total, lineas }
@@ -181,7 +216,7 @@ export async function crearPedidoCarta(d: {
         `Total: $${Math.round(res.total).toLocaleString('es-AR')}`,
         notasCliente ? `Nota: ${notasCliente}` : null,
       ].filter(x => x != null).join('\n')
-      waUrl = `https://wa.me/${WA_LOCAL}?text=${encodeURIComponent(texto)}`
+      waUrl = `https://wa.me/${waLocal}?text=${encodeURIComponent(texto)}`
     }
 
     revalidatePath('/', 'layout')

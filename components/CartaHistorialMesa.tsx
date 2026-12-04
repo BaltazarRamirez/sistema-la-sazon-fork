@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import { ESTADO_COLOR, ESTADO_LABEL, labelTamano } from '@/lib/catalogo'
 import { fechaHora, pesos } from '@/lib/formato'
-import type { VentaFila } from '@/components/ListaVentas'
+import type { PedidoMesaCarta } from '@/lib/datos/ventas'
 
 export default function CartaHistorialMesa({
   mesa,
   pedidos,
 }: {
   mesa: number
-  pedidos: VentaFila[]
+  pedidos: PedidoMesaCarta[]
 }) {
   const [abierto, setAbierto] = useState(false)
   if (!pedidos.length) return null

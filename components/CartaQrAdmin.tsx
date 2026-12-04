@@ -1,25 +1,32 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-
-const MESAS_DEFAULT = 12
+import { useState } from 'react'
 
 function qrUrl(data: string) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=10&data=${encodeURIComponent(data)}`
 }
 
-export default function CartaQrAdmin() {
-  const [origin, setOrigin] = useState('')
+export default function CartaQrAdmin({
+  origin,
+  mesasQr,
+  whatsappConfigurado,
+}: {
+  /** URL pública del panel (la calcula el servidor) */
+  origin: string
+  /** Código de cada mesa: va en el QR y el servidor lo valida al recibir el pedido */
+  mesasQr: { mesa: number; t: string }[]
+  whatsappConfigurado: boolean
+}) {
   const [mesaFocus, setMesaFocus] = useState(1)
-
-  useEffect(() => {
-    setOrigin(window.location.origin)
-  }, [])
+  const urlDeMesa = (m: number) => {
+    const t = mesasQr.find(x => x.mesa === m)?.t ?? ''
+    return `${origin}/carta?mesa=${m}&t=${t}`
+  }
 
   const urlGeneral = origin ? `${origin}/carta` : ''
-  const urlMesa = origin ? `${origin}/carta?mesa=${mesaFocus}` : ''
+  const urlMesa = origin ? urlDeMesa(mesaFocus) : ''
 
-  const mesas = useMemo(() => Array.from({ length: MESAS_DEFAULT }, (_, i) => i + 1), [])
+  const mesas = mesasQr.map(x => x.mesa)
 
   return (
     <div className="space-y-6">
@@ -40,6 +47,11 @@ export default function CartaQrAdmin() {
 
         <div>
           <p className="label">Carta general (WhatsApp / take away)</p>
+          {!whatsappConfigurado && (
+            <p className="text-xs text-[var(--danger)] mb-2">
+              Falta configurar el WhatsApp del local (variable WHATSAPP_LOCAL). Mientras tanto la carta general sólo muestra el menú.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2 items-center mt-1">
             <code className="text-xs bg-black/25 border border-[var(--line-soft)] rounded-lg px-3 py-2 break-all flex-1 min-w-0">
               {urlGeneral || '…'}
@@ -62,7 +74,7 @@ export default function CartaQrAdmin() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="h2">QR por mesa</h2>
-            <p className="text-xs text-[var(--ink-soft)] mt-1">Cada mesa tiene su identificador. Imprimí y pegá el de su número.</p>
+            <p className="text-xs text-[var(--ink-soft)] mt-1">Cada QR lleva un código propio de la mesa: un link escrito a mano no sirve para pedir. Si cambia SESSION_SECRET hay que reimprimirlos.</p>
           </div>
           <div>
             <label className="label">Vista previa mesa</label>
@@ -99,7 +111,7 @@ export default function CartaQrAdmin() {
 
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
           {origin && mesas.map(m => {
-            const u = `${origin}/carta?mesa=${m}`
+            const u = urlDeMesa(m)
             return (
               <button
                 key={m}

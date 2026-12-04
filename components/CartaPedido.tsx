@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { crearPedidoCarta } from '@/app/actions/carta'
 import { CATEGORIAS, labelTamano, precioDe, tamanosDe, type Tamano } from '@/lib/catalogo'
 import { pesos } from '@/lib/formato'
+import { vistaHamburguesa, vistaPizza, type PiezaVista } from '@/lib/vista-armado'
 import { imagenCarta } from '@/lib/mock/carta-imagenes'
 import { precioMods, resumenMods, type AgregadoDef, type ModLinea } from '@/lib/mock/agregados'
 import { detallePromo } from '@/lib/mock/promos'
@@ -39,43 +40,23 @@ type Linea = {
   promo_nombre?: string | null
 }
 
-function capasPreview(receta: LineaRecetaMock[], tamano: Tamano): { capa: CapaVisual; etiqueta: string }[] {
-  const veces = tamano === 'triple' ? 3 : tamano === 'doble' ? 2 : 1
-  const out: { capa: CapaVisual; etiqueta: string }[] = []
-  let i = 0
-  while (i < receta.length) {
-    const l = receta[i]
+/** Dibujo del armado, en el mismo orden que la caja (pan, toppings, medallones, salsas, base). */
+function capasPreview(receta: LineaRecetaMock[], tamano: Tamano, categoria: string): { capa: CapaVisual; etiqueta: string }[] {
+  const piezas: PiezaVista[] = []
+  for (const l of receta) {
     const cant = tamano === 'triple' ? l.cant_triple : tamano === 'doble' ? l.cant_doble : l.cant_simple
-    if (l.capa === 'caja' || !(cant > 0)) {
-      i++
-      continue
-    }
-    if (l.escala_con_tamano && (l.capa === 'cheddar' || l.capa === 'carne')) {
-      const bloque: { capa: CapaVisual; etiqueta: string }[] = []
-      while (
-        i < receta.length
-        && receta[i].escala_con_tamano
-        && (receta[i].capa === 'cheddar' || receta[i].capa === 'carne')
-      ) {
-        bloque.push({
-          capa: receta[i].capa,
-          etiqueta: labelCapa(receta[i].capa, receta[i].etiqueta),
-        })
-        i++
-      }
-      for (let v = 0; v < veces; v++) out.push(...bloque)
-      continue
-    }
-    out.push({ capa: l.capa, etiqueta: labelCapa(l.capa, l.etiqueta) })
-    i++
+    if (!(cant > 0) || ['caja', 'pan_arriba', 'pan_abajo', 'carne', 'masa', 'salsa_tomate'].includes(l.capa)) continue
+    piezas.push({ capa: l.capa, etiqueta: labelCapa(l.capa, l.etiqueta), origen: 'receta' })
   }
-  return out
+  return categoria === 'pizzita' ? vistaPizza(piezas) : vistaHamburguesa(tamano, piezas)
 }
 
 export default function CartaPedido({
   productos,
   categorias,
   mesa,
+  tokenMesa = null,
+  whatsappConfigurado = true,
   recetas,
   agregadosHamburguesa,
   agregadosPizzita,
@@ -84,6 +65,10 @@ export default function CartaPedido({
   productos: ProductoMenu[]
   categorias: string[]
   mesa: number | null
+  /** Código del QR de la mesa: el servidor lo vuelve a validar al recibir el pedido. */
+  tokenMesa?: string | null
+  /** Sin WhatsApp del local configurado no se pueden tomar pedidos por WhatsApp. */
+  whatsappConfigurado?: boolean
   recetas: Record<string, LineaRecetaMock[]>
   agregadosHamburguesa?: AgregadoDef[]
   agregadosPizzita?: AgregadoDef[]
@@ -232,6 +217,7 @@ export default function CartaPedido({
       const r = await crearPedidoCarta({
         modo,
         mesa,
+        token: tokenMesa,
         nombre: nombre || null,
         telefono: telefono || null,
         direccion: direccion || null,
@@ -255,7 +241,7 @@ export default function CartaPedido({
   }
 
   const capasDet = detalle
-    ? capasPreview(recetas[detalle.id] ?? [], tamanoDet)
+    ? capasPreview(recetas[detalle.id] ?? [], tamanoDet, detalle.categoria)
     : []
 
   const catActiva = categorias.includes(filtro) ? filtro : (categorias[0] ?? '')
@@ -681,6 +667,9 @@ export default function CartaPedido({
                 onChange={e => setNotas(e.target.value)}
               />
 
+              {modo === 'whatsapp' && !whatsappConfigurado && (
+                <p className="text-[var(--ink-soft)] text-xs">Por ahora los pedidos por WhatsApp no están disponibles. Pedí desde tu mesa o en el mostrador.</p>
+              )}
               {error && <p className="text-[var(--danger)] text-xs" role="alert">{error}</p>}
 
               <div className="space-y-1 pt-1 text-sm">
@@ -708,7 +697,7 @@ export default function CartaPedido({
                 </button>
                 <button
                   type="button"
-                  disabled={pending || carrito.length === 0}
+                  disabled={pending || carrito.length === 0 || (modo === 'whatsapp' && !whatsappConfigurado)}
                   onClick={enviar}
                   className="btn btn-ember flex-1"
                 >
