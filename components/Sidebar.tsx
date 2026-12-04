@@ -16,6 +16,7 @@ const LINKS = [
   { href: '/', label: 'Dashboard', icon: IconDashboard },
   { href: '/ventas', label: 'Ventas', icon: IconVentas, contador: 'ventasEnCurso' as const },
   { href: '/caja', label: 'Caja', icon: IconCaja },
+  { href: '/cocina', label: 'Pantalla de cocina', icon: IconCocina },
   { href: '/stock', label: 'Stock', icon: IconStock, contador: 'stockBajo' as const, alerta: true },
   { href: '/compras', label: 'Compras', icon: IconCompras, contador: 'comprasSinPagar' as const },
   { href: '/proveedores', label: 'Proveedores', icon: IconProveedores },
@@ -177,6 +178,9 @@ function IconVentas(p: IconProps) {
 }
 function IconCaja(p: IconProps) {
   return <Svg {...p}><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 9.5v5M18 9.5v5" /></Svg>
+}
+function IconCocina(p: IconProps) {
+  return <Svg {...p}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></Svg>
 }
 function IconStock(p: IconProps) {
   return <Svg {...p}><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" /><path d="M3 8l9 5 9-5" /><path d="M12 13v8" /></Svg>
