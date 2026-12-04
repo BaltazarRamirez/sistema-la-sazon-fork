@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { anularCompra, crearCompra, marcarPagada, recibirCompra } from '@/app/actions/compras'
@@ -93,8 +93,13 @@ export default function Compras({
   const [anulando, setAnulando] = useState<CompraFila | null>(null)
   const [aviso, setAviso] = useState<{ texto: string; wa?: string | null } | null>(null)
 
-  useEffect(() => { setLista(compras) }, [compras])
-  useEffect(() => { setNueva(abrirNueva) }, [abrirNueva])
+  // Si el servidor manda datos nuevos (router.refresh / cambio de URL), se reemplaza lo local.
+  const [previo, setPrevio] = useState({ compras, abrirNueva })
+  if (previo.compras !== compras || previo.abrirNueva !== abrirNueva) {
+    setPrevio({ compras, abrirNueva })
+    if (previo.compras !== compras) setLista(compras)
+    if (previo.abrirNueva !== abrirNueva) setNueva(abrirNueva)
+  }
 
   function irA(f: string) {
     const p = new URLSearchParams(params.toString())

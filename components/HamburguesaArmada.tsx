@@ -118,7 +118,7 @@ export default function HamburguesaArmada({
 
   const porId = useMemo(() => new Map(insumos.map(i => [i.id, i])), [insumos])
   const esPizza = producto.categoria === 'pizzita'
-  const capas = useMemo(() => capasParaTamano(receta, tamano, esPizza), [receta, tamano, esPizza])
+  const capas = capasParaTamano(receta, tamano, esPizza)
   const capaSel = capas.find(c => c.key === seleccion) ?? null
 
   const lineasCosto = receta

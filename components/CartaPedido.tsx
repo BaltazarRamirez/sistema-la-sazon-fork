@@ -266,7 +266,10 @@ export default function CartaPedido({
                     const promo = p.categoria === 'promo' ? promos[p.id] : null
                     const promoNombres = promo
                       ? promo
-                        .map(it => productos.find(x => x.id === it.producto_id)?.nombre)
+                        .map(it => {
+                          const n = productos.find(x => x.id === it.producto_id)?.nombre
+                          return n ? (it.cantidad > 1 ? `${it.cantidad} ${n}` : n) : null
+                        })
                         .filter(Boolean)
                         .join(' · ')
                       : null

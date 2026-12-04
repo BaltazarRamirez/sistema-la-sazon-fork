@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ESTADO_COLOR, ESTADO_LABEL, labelTamano } from '@/lib/catalogo'
 import { fechaHora, pesos } from '@/lib/formato'
 import type { ResumenMesa } from '@/lib/datos/ventas'
@@ -12,19 +12,16 @@ function qrUrl(data: string) {
 
 const TOTAL_MESAS = 12
 
-export default function HistorialMesas({ mesas }: { mesas: ResumenMesa[] }) {
+export default function HistorialMesas({ mesas, urls }: { mesas: ResumenMesa[]; urls: Record<number, string> }) {
   const porNumero = useMemo(() => new Map(mesas.map(m => [m.mesa, m])), [mesas])
   const conDatos = mesas.filter(m => m.pedidos.length > 0)
   const primeraConDatos = conDatos[0]?.mesa ?? null
   const [abierta, setAbierta] = useState<number | null>(primeraConDatos)
   const [verQr, setVerQr] = useState(false)
-  const [origin, setOrigin] = useState('')
-
-  useEffect(() => { setOrigin(window.location.origin) }, [])
 
   const detalle = abierta != null ? porNumero.get(abierta) ?? null : null
   const vacia = abierta != null && !detalle
-  const urlMesa = abierta != null && origin ? `${origin}/carta?mesa=${abierta}` : ''
+  const urlMesa = abierta != null ? (urls[abierta] ?? '') : ''
 
   return (
     <div className="space-y-5">
@@ -111,7 +108,7 @@ export default function HistorialMesas({ mesas }: { mesas: ResumenMesa[] }) {
               <button type="button" onClick={() => setVerQr(v => !v)} className="btn btn-sm btn-primary">
                 {verQr ? 'Ocultar QR' : 'QR de la mesa'}
               </button>
-              <Link href={`/carta?mesa=${abierta}`} target="_blank" className="btn btn-sm">
+              <Link href={urlMesa || `/carta?mesa=${abierta}`} target="_blank" className="btn btn-sm">
                 Abrir carta
               </Link>
             </div>

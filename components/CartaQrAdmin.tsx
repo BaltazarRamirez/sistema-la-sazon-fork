@@ -39,7 +39,7 @@ export default function CartaQrAdmin({
               El cliente arma el pedido, se carga en Ventas como pendiente y se abre el chat.
             </li>
             <li>
-              <b className="text-[var(--ink)]">Mesa</b> — un QR por mesa (<code className="text-xs">/carta?mesa=7</code>).
+              <b className="text-[var(--ink)]">Mesa</b> — un QR por mesa (<code className="text-xs">/carta?mesa=7&amp;t=…</code>, con un código que no se puede adivinar).
               El pedido entra como salón · pendiente; cuando cobran, <b className="text-[var(--ink)]">Confirmar pago</b>.
             </li>
           </ul>

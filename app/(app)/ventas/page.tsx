@@ -8,6 +8,7 @@ import ColaVentas from '@/components/ColaVentas'
 import HistorialMesas from '@/components/HistorialMesas'
 import PeriodoSelector from '@/components/PeriodoSelector'
 import { listarVentas, resumenMesas, resumenVentas } from '@/lib/datos/ventas'
+import { origenPublico, urlsMesas } from '@/lib/mesa'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +43,7 @@ export default async function VentasPage({
   const validas = resumen.validas
   const ticket = validas > 0 ? resumen.ingresos / validas : 0
   const mesas = await resumenMesas()
+  const origen = mesasVista ? await origenPublico() : ''
 
   const sub = mesasVista
     ? 'Pedidos por mesa · total a cobrar'
@@ -108,7 +110,10 @@ export default async function VentasPage({
       {cola ? (
         <ColaVentas ventas={ventas} />
       ) : mesasVista ? (
-        <HistorialMesas mesas={mesas} />
+        <HistorialMesas
+          mesas={mesas}
+          urls={Object.fromEntries(urlsMesas().map(m => [m.mesa, `${origen}/carta?mesa=${m.mesa}&t=${m.t}`]))}
+        />
       ) : (
         <ListaVentas
           ventas={ventas}

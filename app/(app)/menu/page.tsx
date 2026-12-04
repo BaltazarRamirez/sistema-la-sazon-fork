@@ -3,9 +3,8 @@ import TablaMenu from '@/components/TablaMenu'
 import TablaAgregados from '@/components/TablaAgregados'
 import CartaQrAdmin from '@/components/CartaQrAdmin'
 import { MensajeError } from '@/components/ui'
-import { listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
-import { urlsMesas } from '@/lib/mesa'
-import { headers } from 'next/headers'
+import { itemsPromos, listarAgregados, listarProductosMenu } from '@/lib/datos/menu'
+import { origenPublico, urlsMesas } from '@/lib/mesa'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,6 +32,8 @@ export default async function MenuPage({
     p => p.activo && p.insumos_en_receta === 0 && !sinRecetaCats.has(p.categoria),
   )
   const agregados = await listarAgregados(undefined, true)
+  const promos = await itemsPromos()
+  const contenidoPromo = Object.fromEntries(Object.entries(promos).map(([id, items]) => [id, items.length]))
 
   const sub =
     seccion === 'agregados'
@@ -82,6 +83,7 @@ export default async function MenuPage({
           )}
           <TablaMenu
             productos={productos}
+            contenidoPromo={contenidoPromo}
             editando={sp.editar ? productos.find(p => p.id === sp.editar) ?? null : null}
             nuevo={sp.nuevo === '1'}
             error={sp.error}
@@ -101,13 +103,4 @@ export default async function MenuPage({
       {seccion === 'carta' && <CartaQrAdmin origin={await origenPublico()} mesasQr={urlsMesas()} whatsappConfigurado={Boolean(process.env.WHATSAPP_LOCAL?.replace(/\D/g, ''))} />}
     </div>
   )
-}
-
-/** URL pública del sitio: APP_URL si está configurada, si no la del pedido actual. */
-async function origenPublico(): Promise<string> {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
-  const h = await headers()
-  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000'
-  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
-  return `${proto}://${host}`
 }

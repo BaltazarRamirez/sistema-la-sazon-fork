@@ -1,5 +1,6 @@
 import 'server-only'
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { headers } from 'next/headers'
 
 /** Mesas del salón (la columna pedidos.mesa admite de 1 a 12). */
 export const MESAS = 12
@@ -32,4 +33,13 @@ export function mesaValida(mesaRaw: unknown, token: unknown): number | null {
 
 export function urlsMesas(): { mesa: number; t: string }[] {
   return Array.from({ length: MESAS }, (_, i) => ({ mesa: i + 1, t: tokenMesa(i + 1) }))
+}
+
+/** URL pública del sitio: APP_URL si está configurada, si no la del pedido actual. */
+export async function origenPublico(): Promise<string> {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
+  const h = await headers()
+  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000'
+  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
+  return `${proto}://${host}`
 }
