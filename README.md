@@ -81,11 +81,11 @@ migraciones (`-- --reset` la recrea, `-- --vacia` sin datos de ejemplo). Ahí se
 - Se pueden correr los dos a la vez: `dev:local` usa otra carpeta de build (`.next-local`).
 - En desarrollo, un cartel abajo a la derecha dice contra qué base estás: amarillo = local, rojo = oficial.
 - Ningún `.env*` se sube a git. `.env` queda vacío a propósito.
-- Mientras la base oficial no tenga todas las migraciones, `.env.local` sigue apuntando a la local.
+- La base oficial tiene las 12 migraciones y el menú real desde el 07/12/2026.
 
 ## Producción
 
-- **Supabase:** proyecto `LaSazom` (`ejknjptwgrryepxvrjsf`, São Paulo), creado el 07/12/2026, vacío.
+- **Supabase:** proyecto `LaSazom` (`ejknjptwgrryepxvrjsf`, São Paulo), creado el 07/12/2026.
   Reemplaza al viejo `LA-SAZON` (`dtkvugbmhhdlqzmdczeg`, org BENAUTOMATION, pausado), que no se usa más.
 - **Conexión:** el panel entra con el rol propio `app_lasazon` por el Transaction pooler (puerto 6543,
   usuario `app_lasazon.ejknjptwgrryepxvrjsf`). RLS activo; la API pública de Supabase no ve nada.
