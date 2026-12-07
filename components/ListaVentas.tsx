@@ -52,6 +52,12 @@ export default function ListaVentas({
   const params = useSearchParams()
   // estados cambiados acá mientras llega la lista actualizada del servidor
   const [cambios, setCambios] = useState<Record<string, string>>({})
+  // Con datos nuevos del servidor (tiempo real / router.refresh) los cambios optimistas ya no hacen falta.
+  const [previo, setPrevio] = useState(inicial)
+  if (previo !== inicial) {
+    setPrevio(inicial)
+    setCambios({})
+  }
   const ventas = inicial.map(v => (cambios[v.id] ? { ...v, estado: cambios[v.id] } : v))
   const [abierta, setAbierta] = useState<string | null>(null)
   const [guardando, setGuardando] = useState<string | null>(null)

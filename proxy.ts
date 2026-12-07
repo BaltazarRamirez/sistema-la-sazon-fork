@@ -35,7 +35,10 @@ export default async function proxy(req: NextRequest) {
     return NextResponse.redirect(new URL(inicioDe(rol), req.nextUrl))
   }
 
-  return NextResponse.next()
+  // El layout del panel necesita la ruta para saber si la sección está apagada en Configuración.
+  const headers = new Headers(req.headers)
+  headers.set('x-ruta', path)
+  return NextResponse.next({ request: { headers } })
 }
 
 export const config = {

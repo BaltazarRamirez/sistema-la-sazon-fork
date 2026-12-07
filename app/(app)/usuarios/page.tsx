@@ -4,20 +4,21 @@ import { fecha } from '@/lib/formato'
 import { ROLES, type Rol } from '@/lib/permisos'
 import { actualizarUsuario, cambiarClave, crearUsuario } from '@/app/actions/usuarios'
 import { MensajeError } from '@/components/ui'
+import { USUARIO_AYUDA } from '@/lib/usuario'
 
 export const dynamic = 'force-dynamic'
 
 const OK: Record<string, string> = {
-  creado: 'Usuario creado. Pasale el email y la contraseña para que entre.',
-  guardado: 'Cambios guardados. Si estaba con la sesión abierta, tiene que volver a entrar.',
+  creado: 'Usuario creado. Pasale el usuario y la contraseña para que entre.',
+  guardado: 'Cambios guardados. Si le cambiaste el rol, el usuario o lo desactivaste y tenía la sesión abierta, tiene que volver a entrar.',
   clave: 'Contraseña cambiada. Tiene que volver a entrar con la nueva.',
 }
 
 export default async function UsuariosPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const yo = await requireRol('dueno')
   const sp = await searchParams
-  const usuarios = await q<{ id: string; email: string; nombre: string | null; rol: Rol; activo: boolean; creado_en: string }>(
-    `select id, email, nombre, rol, activo, creado_en from usuarios order by activo desc, rol, coalesce(nombre, email)`,
+  const usuarios = await q<{ id: string; usuario: string; nombre: string | null; rol: Rol; activo: boolean; creado_en: string }>(
+    `select id, usuario, nombre, rol, activo, creado_en from usuarios order by activo desc, rol, coalesce(nombre, usuario)`,
   )
 
   return (
@@ -47,14 +48,14 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
             return (
               <li key={u.id} className={`px-5 py-3.5 space-y-2 ${u.activo ? '' : 'opacity-60'}`}>
                 <p className="font-medium text-sm">
-                  {u.nombre ?? u.email} {soyYo && <span className="chip chip-neutral ml-1">Vos</span>}
+                  {u.nombre ?? u.usuario} {soyYo && <span className="chip chip-neutral ml-1">Vos</span>}
                   {!u.activo && <span className="chip chip-danger ml-1">Desactivado</span>}
                   <span className="text-xs text-[var(--ink-soft)] font-normal"> · desde {fecha(u.creado_en)}</span>
                 </p>
                 <form action={actualizarUsuario} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="id" value={u.id} />
                   <input name="nombre" defaultValue={u.nombre ?? ''} placeholder="Nombre" maxLength={60} className="input input-sm w-36" aria-label="Nombre" />
-                  <input name="email" type="email" defaultValue={u.email} required className="input input-sm w-56" aria-label="Email" />
+                  <input name="usuario" defaultValue={u.usuario} required pattern="[A-Za-z0-9._\-]{3,30}" title={USUARIO_AYUDA} autoCapitalize="none" spellCheck={false} className="input input-sm w-40" aria-label="Usuario" />
                   {soyYo ? (
                     <>
                       <input type="hidden" name="rol" value={u.rol} />
@@ -93,7 +94,7 @@ export default async function UsuariosPage({ searchParams }: { searchParams: Pro
         <p className="eyebrow">Nuevo usuario</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block"><span className="label">Nombre</span><input name="nombre" maxLength={60} className="input" placeholder="Ej. Juli" /></label>
-          <label className="block"><span className="label">Email (para entrar)</span><input name="email" type="email" required className="input" autoComplete="off" /></label>
+          <label className="block"><span className="label">Usuario (para entrar)</span><input name="usuario" required pattern="[A-Za-z0-9._\-]{3,30}" title={USUARIO_AYUDA} autoCapitalize="none" spellCheck={false} className="input" autoComplete="off" placeholder="Ej. juli" /></label>
           <label className="block">
             <span className="label">Rol</span>
             <select name="rol" defaultValue="cajero" className="input">

@@ -19,6 +19,7 @@
     "usuario:crear": "node --env-file=.env.local scripts/crear-usuario.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.10",
     "next": "16.2.7",

@@ -18,15 +18,15 @@ export const verifySession = cache(async () => {
     redirect('/login')
   }
 
-  const u = await q1<{ nombre: string | null; rol: string; activo: boolean; sesion_version: number }>(
-    'select nombre, rol, activo, sesion_version from usuarios where id::text = $1',
+  const u = await q1<{ usuario: string; nombre: string | null; rol: string; activo: boolean; sesion_version: number }>(
+    'select usuario, nombre, rol, activo, sesion_version from usuarios where id::text = $1',
     [session.userId],
   )
   if (!u || !u.activo || !esRol(u.rol) || u.sesion_version !== session.v || u.rol !== session.rol) {
     redirect('/login?salir=1')
   }
 
-  return { isAuth: true, userId: session.userId, email: session.email, nombre: u.nombre, rol: u.rol as Rol }
+  return { isAuth: true, userId: session.userId, usuario: u.usuario, nombre: u.nombre, rol: u.rol as Rol }
 })
 
 /**

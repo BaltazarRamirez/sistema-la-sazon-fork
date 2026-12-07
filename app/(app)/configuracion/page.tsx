@@ -4,6 +4,7 @@ import { NOMBRES_DIA, ORDEN_DIAS, estadoCarta } from '@/lib/horario'
 import { MAX_MESAS } from '@/lib/mesa'
 import { guardarConfigLocal } from '@/app/actions/config-local'
 import { MensajeError } from '@/components/ui'
+import { SECCIONES_APAGABLES } from '@/lib/secciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -103,6 +104,24 @@ export default async function ConfiguracionPage({ searchParams }: { searchParams
             <span className="label">Mensaje extra cuando está cerrada (opcional)</span>
             <input name="mensaje_cerrado" defaultValue={cfg.mensaje_cerrado ?? ''} maxLength={200} placeholder="Ej. Por WhatsApp te respondemos al abrir." className="input" />
           </label>
+        </section>
+
+        <section id="secciones" className="card px-5 py-5 space-y-4 scroll-mt-6">
+          <div>
+            <p className="eyebrow">Secciones del panel</p>
+            <p className="text-[11px] text-[var(--ink-soft)] mt-1">
+              Destildá las que el local no usa: quedan en gris en el menú y nadie puede entrar. No se borra nada y las ventas siguen
+              funcionando igual. Dashboard, Ventas, Menú, Configuración y Usuarios siempre están.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
+            {SECCIONES_APAGABLES.map(sec => (
+              <label key={sec.id} className="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" name={`seccion_${sec.id}`} value="1" defaultChecked={!cfg.secciones_off.includes(sec.id)} />
+                <span>{sec.label}</span>
+              </label>
+            ))}
+          </div>
         </section>
 
         <button type="submit" className="btn btn-ember">Guardar</button>

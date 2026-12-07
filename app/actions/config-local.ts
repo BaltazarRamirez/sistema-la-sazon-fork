@@ -7,6 +7,7 @@ import { mensajeError, q } from '@/lib/db'
 import { normalizarHorarios } from '@/lib/horario'
 import { normalizarTelefono, telefonoValido } from '@/lib/telefono'
 import { MAX_MESAS } from '@/lib/mesa'
+import { SECCIONES_APAGABLES } from '@/lib/secciones'
 
 function volver(extra: string): never {
   revalidatePath('/', 'layout')
@@ -45,13 +46,16 @@ export async function guardarConfigLocal(formData: FormData): Promise<void> {
   if ('error' in h) error(h.error)
   if (modo === 'horario' && !Object.keys(h.horarios).length) error('Para usar horarios cargá al menos un día.')
 
+  // Checkbox marcado = sección activa; las desmarcadas se guardan como apagadas.
+  const seccionesOff = SECCIONES_APAGABLES.filter(s => formData.get(`seccion_${s.id}`) !== '1').map(s => s.id)
+
   try {
     await q(
       `update config_local
           set nombre = $1, whatsapp = $2, direccion = nullif($3, ''), mesas = $4, carta_modo = $5,
-              horarios = $6::jsonb, mensaje_cerrado = nullif($7, ''), actualizado_en = now()
+              horarios = $6::jsonb, mensaje_cerrado = nullif($7, ''), secciones_off = $8::text[], actualizado_en = now()
         where id = 1`,
-      [nombre, whatsapp, texto('direccion', 200), mesas, modo, JSON.stringify(h.horarios), texto('mensaje_cerrado', 200)],
+      [nombre, whatsapp, texto('direccion', 200), mesas, modo, JSON.stringify(h.horarios), texto('mensaje_cerrado', 200), seccionesOff],
     )
   } catch (e) {
     error(mensajeError(e))

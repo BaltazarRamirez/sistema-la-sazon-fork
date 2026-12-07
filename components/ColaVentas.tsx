@@ -12,6 +12,12 @@ import type { VentaFila } from '@/components/ListaVentas'
 export default function ColaVentas({ ventas: inicial }: { ventas: VentaFila[] }) {
   const router = useRouter()
   const [lista, setLista] = useState(inicial)
+  // Si el servidor manda datos nuevos (tiempo real / router.refresh), se reemplaza lo local.
+  const [previo, setPrevio] = useState(inicial)
+  if (previo !== inicial) {
+    setPrevio(inicial)
+    setLista(inicial)
+  }
   const [guardando, setGuardando] = useState<string | null>(null)
 
   async function avanzar(v: VentaFila) {

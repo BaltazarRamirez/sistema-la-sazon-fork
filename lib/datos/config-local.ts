@@ -11,16 +11,18 @@ export type ConfigLocal = {
   carta_modo: ModoCarta
   horarios: Horarios
   mensaje_cerrado: string | null
+  /** Secciones del panel apagadas desde Configuración (ver lib/secciones) */
+  secciones_off: string[]
 }
 
 const POR_DEFECTO: ConfigLocal = {
-  nombre: 'La Sazón', whatsapp: null, direccion: null, mesas: 12, carta_modo: 'abierta', horarios: {}, mensaje_cerrado: null,
+  nombre: 'La Sazón', whatsapp: null, direccion: null, mesas: 12, carta_modo: 'abierta', horarios: {}, mensaje_cerrado: null, secciones_off: [],
 }
 
 /** Datos del local (una lectura por request). */
 export const getConfigLocal = cache(async (): Promise<ConfigLocal> => {
   const r = await q1<ConfigLocal>(
-    `select nombre, whatsapp, direccion, mesas, carta_modo, horarios, mensaje_cerrado from config_local where id = 1`,
+    `select nombre, whatsapp, direccion, mesas, carta_modo, horarios, mensaje_cerrado, secciones_off from config_local where id = 1`,
   )
   return r ? { ...r, mesas: Number(r.mesas) } : POR_DEFECTO
 })

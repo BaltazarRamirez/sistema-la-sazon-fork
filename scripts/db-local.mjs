@@ -41,10 +41,10 @@ if (esNueva) {
   }
   const hash = await bcrypt.hash('lasazon2026', 10)
   await db.query(
-    'insert into usuarios (email, nombre, password_hash) values ($1, $2, $3)',
-    ['demo@lasazon.com', 'Demo', hash]
+    'insert into usuarios (usuario, nombre, password_hash) values ($1, $2, $3)',
+    ['demo', 'Demo', hash]
   )
-  console.log('✓ Usuario de prueba: demo@lasazon.com / lasazon2026')
+  console.log('✓ Usuario de prueba: demo / lasazon2026')
 }
 
 const server = new PGLiteSocketServer({ db, port: PUERTO, host: '127.0.0.1', maxConnections: 10 })

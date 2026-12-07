@@ -27,7 +27,9 @@ Panel de gestión para La Sazón (hamburguesas y pizzitas). Es la versión 2 del
   - `sincronizar_stock_pedido()`: es idempotente; sirve para crear, cancelar y reactivar ventas.
   - `recibir_compra()` / `anular_compra()`
   - `evaluar_fidelidad()`
-- Login propio con email y contraseña (bcrypt + cookie firmada), igual que el panel actual.
+- Login propio con nombre de usuario y contraseña (bcrypt + cookie firmada).
+- Tiempo real con Supabase Realtime: la base avisa por Broadcast (canal `lasazon:cambios`) qué tabla cambió,
+  sin datos, y el panel vuelve a pedirlos al servidor con la sesión de siempre. La API pública sigue sin ver tablas.
 
 ## Correrlo en la compu
 
@@ -39,7 +41,7 @@ npm run db:start          # levanta Supabase local (la primera vez aplica migrac
 npm run dev               # http://localhost:3000
 ```
 
-Usuario de prueba: `demo@lasazon.com` / `lasazon2026`
+Usuario de prueba: `demo` / `lasazon2026` (también `cajero` y `cocina`, misma contraseña)
 
 `.env.local` (el panel entra con el mismo rol que en producción):
 
@@ -90,10 +92,10 @@ migraciones (`-- --reset` la recrea, `-- --vacia` sin datos de ejemplo). Ahí se
 - **Conexión:** el panel entra con el rol propio `app_lasazon` por el Transaction pooler (puerto 6543,
   usuario `app_lasazon.ejknjptwgrryepxvrjsf`). RLS activo; la API pública de Supabase no ve nada.
 - **Vercel:** se importa este repo y se cargan `DATABASE_URL`, `DB_POOL_MAX=3`, `SESSION_SECRET`,
-  `WHATSAPP_LOCAL` y `APP_URL` (los mismos valores de la base oficial que van en `.env.local`).
+  `WHATSAPP_LOCAL`, `APP_URL`, `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` (los mismos valores de la base oficial que van en `.env.local`).
 - **Usuarios del panel:**
-  `node --env-file=.env.local scripts/crear-usuario.mjs email@dominio.com "contraseña" "Nombre"`
-  (con `.env.local` apuntando a la oficial). Si el email ya existe, cambia la contraseña.
+  `node --env-file=.env.local scripts/crear-usuario.mjs usuario "contraseña" "Nombre"`
+  (con `.env.local` apuntando a la oficial). Si el usuario ya existe, cambia la contraseña y cierra sus sesiones.
 
 Primera carga de la base oficial (base vacía, van todas las migraciones, sin `migration repair`):
 

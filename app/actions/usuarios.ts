@@ -6,8 +6,8 @@ import { redirect } from 'next/navigation'
 import { requireRol } from '@/lib/dal'
 import { mensajeError, q1, tx } from '@/lib/db'
 import { esRol } from '@/lib/permisos'
+import { normalizarUsuario, USUARIO_AYUDA, USUARIO_RE } from '@/lib/usuario'
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_CLAVE = 8
 
 function volver(extra: string): never {
@@ -20,21 +20,21 @@ function error(msg: string): never {
 
 export async function crearUsuario(formData: FormData): Promise<void> {
   await requireRol('dueno')
-  const email = String(formData.get('email') ?? '').trim().toLowerCase().slice(0, 120)
+  const usuario = normalizarUsuario(formData.get('usuario'))
   const nombre = String(formData.get('nombre') ?? '').trim().slice(0, 60)
   const rol = String(formData.get('rol') ?? '')
   const clave = String(formData.get('clave') ?? '')
-  if (!EMAIL.test(email)) error('Revisá el email.')
+  if (!USUARIO_RE.test(usuario)) error(`Revisá el usuario. ${USUARIO_AYUDA}`)
   if (!esRol(rol)) error('Elegí el rol.')
   if (clave.length < MIN_CLAVE) error(`La contraseña tiene que tener al menos ${MIN_CLAVE} caracteres.`)
   try {
     const hash = await bcrypt.hash(clave, 10)
     await q1(
-      `insert into usuarios (email, nombre, password_hash, rol) values ($1, nullif($2, ''), $3, $4)`,
-      [email, nombre, hash, rol],
+      `insert into usuarios (usuario, nombre, password_hash, rol) values ($1, nullif($2, ''), $3, $4)`,
+      [usuario, nombre, hash, rol],
     )
   } catch (e) {
-    if ((e as { code?: string }).code === '23505') error('Ya hay un usuario con ese email.')
+    if ((e as { code?: string }).code === '23505') error('Ese nombre de usuario ya está tomado.')
     error(mensajeError(e))
   }
   volver('?ok=creado')
@@ -47,25 +47,25 @@ export async function actualizarUsuario(formData: FormData): Promise<void> {
   const rol = String(formData.get('rol') ?? '')
   const activo = formData.get('activo') === '1'
   const nombre = String(formData.get('nombre') ?? '').trim().slice(0, 60)
-  const email = String(formData.get('email') ?? '').trim().toLowerCase().slice(0, 120)
+  const usuario = normalizarUsuario(formData.get('usuario'))
   if (!esRol(rol)) error('Rol inválido.')
-  if (!EMAIL.test(email)) error('Revisá el email.')
+  if (!USUARIO_RE.test(usuario)) error(`Revisá el usuario. ${USUARIO_AYUDA}`)
   if (id === yo.userId && (rol !== 'dueno' || !activo)) error('No podés quitarte el rol de dueño ni desactivarte a vos mismo.')
   try {
     await tx(async c => {
       const r = await c.query(
         `update usuarios
-            set sesion_version = sesion_version + case when rol is distinct from $2 or activo is distinct from $3 then 1 else 0 end,
-                rol = $2, activo = $3, nombre = nullif($4, ''), email = $5
+            set sesion_version = sesion_version + case when rol is distinct from $2 or activo is distinct from $3 or usuario is distinct from $5 then 1 else 0 end,
+                rol = $2, activo = $3, nombre = nullif($4, ''), usuario = $5
           where id::text = $1`,
-        [id, rol, activo, nombre, email],
+        [id, rol, activo, nombre, usuario],
       )
       if (!r.rowCount) throw new Error('El usuario no existe.')
       const d = await c.query(`select count(*)::int as n from usuarios where rol = 'dueno' and activo`)
       if (d.rows[0].n < 1) throw new Error('Tiene que quedar al menos un dueño activo.')
     })
   } catch (e) {
-    if ((e as { code?: string }).code === '23505') error('Ya hay otro usuario con ese email.')
+    if ((e as { code?: string }).code === '23505') error('Ese nombre de usuario ya está tomado.')
     error(e instanceof Error && !('code' in e) ? e.message : mensajeError(e))
   }
   volver('?ok=guardado')

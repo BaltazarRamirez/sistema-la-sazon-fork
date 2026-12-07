@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { logout } from '@/app/actions/auth'
 import { ROLES, puedeEntrar, type Rol } from '@/lib/permisos'
+import { seccionApagada } from '@/lib/secciones'
 
 interface Contadores {
   stockBajo: number
@@ -35,7 +36,14 @@ function estaActivo(pathname: string, href: string) {
   return pathname.startsWith(href)
 }
 
-export default function Sidebar({ contadores, usuario }: { contadores: Contadores; usuario: { nombre: string | null; email: string; rol: Rol } }) {
+export default function Sidebar({ contadores, usuario, apagadas, base }: {
+  contadores: Contadores
+  usuario: { nombre: string | null; usuario: string; rol: Rol }
+  /** Secciones apagadas en Configuración: quedan en gris y sin link */
+  apagadas: string[]
+  /** Sólo en desarrollo: contra qué base trabaja el panel */
+  base: 'local' | 'nube' | null
+}) {
   const pathname = usePathname()
   const [abierto, setAbierto] = useState(false)
 
@@ -61,6 +69,19 @@ export default function Sidebar({ contadores, usuario }: { contadores: Contadore
         {LINKS.filter(l => puedeEntrar(usuario.rol, l.href)).map(({ href, label, icon: Icon, contador, alerta }) => {
           const activo = estaActivo(pathname, href)
           const valor = contador ? contadores[contador] : 0
+          if (seccionApagada(href, apagadas)) {
+            return (
+              <span
+                key={href}
+                title="Desactivada en Configuración"
+                aria-disabled="true"
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13.5px] font-medium border-l-2 border-transparent text-[var(--ink-mute)] opacity-45 cursor-not-allowed select-none"
+              >
+                <Icon className="w-[17px] h-[17px] flex-shrink-0" />
+                <span className="flex-1 line-through decoration-1">{label}</span>
+              </span>
+            )
+          }
           return (
             <Link
               key={href}
@@ -87,8 +108,17 @@ export default function Sidebar({ contadores, usuario }: { contadores: Contadore
       </nav>
 
       <div className="px-3 pb-3 relative">
-        <p className="px-3 pb-1 text-[11px] text-[var(--ink-mute)] truncate" title={usuario.email}>
-          {usuario.nombre ?? usuario.email} · {ROLES[usuario.rol].label}
+        {base && (
+          <p
+            className="mx-3 mb-2 flex items-center gap-2 text-[11px] font-medium text-[var(--ink-soft)]"
+            title={base === 'nube' ? 'El panel está usando la base oficial (datos reales)' : 'El panel está usando la base de esta Mac'}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${base === 'nube' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            {base === 'nube' ? 'Base en la nube' : 'Base local'}
+          </p>
+        )}
+        <p className="px-3 pb-1 text-[11px] text-[var(--ink-mute)] truncate" title={usuario.usuario}>
+          {usuario.nombre ?? usuario.usuario} · {ROLES[usuario.rol].label}
         </p>
         <form action={logout}>
           <button
@@ -101,9 +131,9 @@ export default function Sidebar({ contadores, usuario }: { contadores: Contadore
         </form>
       </div>
 
-      <div className="px-6 py-5 border-t border-[var(--line-soft)] relative flex justify-center">
-        <a href="https://vireondev.com" target="_blank" rel="noopener noreferrer" className="opacity-80 hover:opacity-100 transition-opacity">
-          <Image src="/vireon-logo.svg" alt="Vireon" width={220} height={30} className="h-7 w-auto" />
+      <div className="px-6 py-4 border-t border-[var(--line-soft)] relative flex justify-center">
+        <a href="https://vireondev.com" target="_blank" rel="noopener noreferrer" className="opacity-60 hover:opacity-100 transition-opacity">
+          <Image src="/vireon-logo.svg" alt="Vireon" width={220} height={30} className="h-3.5 w-auto" />
         </a>
       </div>
     </>

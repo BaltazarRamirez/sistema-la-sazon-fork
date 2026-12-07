@@ -18,7 +18,7 @@ function claveSesion(): Uint8Array {
 
 export interface SessionPayload {
   userId: string
-  email: string
+  usuario: string
   rol: Rol
   /** usuarios.sesion_version al iniciar sesión: si cambia, la sesión deja de valer */
   v: number
@@ -44,9 +44,9 @@ export async function decrypt(session: string | undefined = '') {
   }
 }
 
-export async function createSession(userId: string, email: string, rol: Rol, v: number) {
+export async function createSession(userId: string, usuario: string, rol: Rol, v: number) {
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-  const session = await encrypt({ userId, email, rol, v })
+  const session = await encrypt({ userId, usuario, rol, v })
   const cookieStore = await cookies()
 
   cookieStore.set('session', session, {

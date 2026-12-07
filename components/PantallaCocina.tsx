@@ -8,8 +8,10 @@ import { logout } from '@/app/actions/auth'
 import { MODALIDADES, labelTamano } from '@/lib/catalogo'
 import { siguienteEstado } from '@/lib/estados-venta'
 import type { ItemCocina, ModCocina, PedidoCocina } from '@/lib/datos/cocina'
+import { EVENTO_CAMBIO } from '@/components/TiempoReal'
 
-const CADA_MS = 8000
+/** Con tiempo real los pedidos llegan al instante; el sondeo queda de respaldo por si se corta. */
+const CADA_MS = 30000
 /** Minutos a partir de los que un pedido se marca demorado */
 const DEMORA_MIN = 25
 
@@ -65,7 +67,8 @@ export default function PantallaCocina({ inicial, soloCocina = false }: { inicia
     const reloj = setInterval(() => setAhora(Date.now()), 15000)
     const primero = setTimeout(() => setAhora(Date.now()), 0)
     const sondeo = setInterval(actualizar, CADA_MS)
-    return () => { clearInterval(reloj); clearTimeout(primero); clearInterval(sondeo) }
+    window.addEventListener(EVENTO_CAMBIO, actualizar)
+    return () => { clearInterval(reloj); clearTimeout(primero); clearInterval(sondeo); window.removeEventListener(EVENTO_CAMBIO, actualizar) }
   }, [actualizar])
 
   function activarSonido() {
