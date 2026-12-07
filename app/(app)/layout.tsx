@@ -1,4 +1,5 @@
 import Sidebar from '@/components/Sidebar'
+import CartelBase from '@/components/CartelBase'
 import { verifySession } from '@/lib/dal'
 import { q1 } from '@/lib/db'
 
@@ -24,6 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </div>
       </main>
+      <CartelBase />
     </div>
   )
 }

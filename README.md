@@ -71,25 +71,41 @@ migraciones (`-- --reset` la recrea, `-- --vacia` sin datos de ejemplo). Ahí se
   ficticios, y 30 días de ventas y compras simuladas. No se carga en producción.
 - `supabase/seed_local.sql`: usuario de prueba y contraseña local del rol. Sólo local.
 
+## Entornos (igual que Neumacón)
+
+| Comando | Base | URL | Archivo |
+|---|---|---|---|
+| `npm run dev` | Supabase **oficial** en la nube (datos reales) | http://localhost:3000 | `.env.local` |
+| `npm run dev:local` | Supabase local en la Mac (desechable) | http://localhost:3001 | `.env.db-local.local` |
+
+- Se pueden correr los dos a la vez: `dev:local` usa otra carpeta de build (`.next-local`).
+- En desarrollo, un cartel abajo a la derecha dice contra qué base estás: amarillo = local, rojo = oficial.
+- Ningún `.env*` se sube a git. `.env` queda vacío a propósito.
+- Mientras la base oficial no tenga todas las migraciones, `.env.local` sigue apuntando a la local.
+
 ## Producción
 
-- **Supabase:** proyecto `LA-SAZON` (`dtkvugbmhhdlqzmdczeg`, São Paulo), organización BENAUTOMATION.
-  Tiene cargados `schema.sql`, `seed_menu.sql` y `supabase_rol_app.sql`, aplicados como migraciones. No tiene datos de ejemplo.
-- **Conexión:** el panel entra con un rol propio, `app_lasazon`, por el Transaction pooler
-  (`aws-1-sa-east-1.pooler.supabase.com:6543`, usuario `app_lasazon.dtkvugbmhhdlqzmdczeg`).
-  Ese rol sólo tiene permisos sobre estas tablas. RLS está activo y la API pública de Supabase no ve nada.
-- **Vercel:** se importa este repo y se cargan `DATABASE_URL`, `DB_POOL_MAX=3` y `SESSION_SECRET`.
-  Los valores están en `.env.vercel`, que no se sube a git.
+- **Supabase:** proyecto `LaSazom` (`ejknjptwgrryepxvrjsf`, São Paulo), creado el 07/12/2026, vacío.
+  Reemplaza al viejo `LA-SAZON` (`dtkvugbmhhdlqzmdczeg`, org BENAUTOMATION, pausado), que no se usa más.
+- **Conexión:** el panel entra con el rol propio `app_lasazon` por el Transaction pooler (puerto 6543,
+  usuario `app_lasazon.ejknjptwgrryepxvrjsf`). RLS activo; la API pública de Supabase no ve nada.
+- **Vercel:** se importa este repo y se cargan `DATABASE_URL`, `DB_POOL_MAX=3`, `SESSION_SECRET`,
+  `WHATSAPP_LOCAL` y `APP_URL` (los mismos valores de la base oficial que van en `.env.local`).
 - **Usuarios del panel:**
-  `node --env-file=.env.vercel scripts/crear-usuario.mjs email@dominio.com "contraseña" "Nombre"`
-  Si el email ya existe, cambia la contraseña.
+  `node --env-file=.env.local scripts/crear-usuario.mjs email@dominio.com "contraseña" "Nombre"`
+  (con `.env.local` apuntando a la oficial). Si el email ya existe, cambia la contraseña.
 
-Para una base nueva: `supabase link` + `supabase db push` (aplica las migraciones), cargar `supabase/seed_menu.sql`
-y darle contraseña al rol con `alter role app_lasazon with password '...'`.
+Primera carga de la base oficial (base vacía, van todas las migraciones, sin `migration repair`):
 
-**Antes del primer `db push`:** producción tiene aplicado el esquema inicial y el rol, pero no con estos nombres de
-migración. Hay que revisar con `supabase migration list` y marcar como aplicadas las dos primeras
-(`supabase migration repair --status applied 20261125000000 20261125000001`) para que sólo se suban las nuevas.
+1. `npm run db:link` (pide la contraseña de postgres del proyecto).
+2. `npx supabase db push --dry-run` para ver qué se aplicaría, y después `npx supabase db push`.
+3. Cargar el menú real: `supabase/seed_menu.sql` (nunca `seed_demo.sql` ni `seed_local.sql`).
+4. Darle contraseña al rol: `alter role app_lasazon with password '...'` (SQL editor de Supabase).
+5. Crear el usuario dueño con `crear-usuario.mjs`.
+6. Verificar con `npm run db:diferencias` que local y nube coinciden.
+
+Cada migración nueva: se prueba en local (`npm run db:reset`), se commitea y recién después `db push`.
+Nunca `db reset` contra la nube.
 
 ## Pendiente con el cliente
 
